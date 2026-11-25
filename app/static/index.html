@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Жас маман</title>
+  <link rel="stylesheet" href="/cabinet-assets/style.css">
+  <script src="/cabinet-assets/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="frame header-inner">
+    <a class="brand" href="/" aria-label="Жас маман, басты бет"><span aria-hidden="true">ЖМ</span> Жас маман</a>
+    <button id="logout" class="secondary" type="button" hidden>Шығу</button>
+  </div>
+</header>
+<main class="frame">
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <section id="guest" class="guest" hidden>
+    <div class="intro">
+      <h1>Құжаттар мен өтінімдер</h1>
+      <p>Өтінім беріңіз, құжаттарды жүктеңіз және қарау нәтижесін жеке кабинеттен қадағалаңыз.</p>
+    </div>
+    <div class="panel auth">
+      <nav id="guest-nav" class="tabs" aria-label="Тіркелгі">
+        <button type="button" data-view="login" aria-pressed="true">Кіру</button>
+        <button type="button" data-view="register" aria-pressed="false">Тіркелу</button>
+      </nav>
+      <form id="login-form">
+        <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label>Құпиясөз<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button type="submit">Кіру</button>
+        <button type="button" class="text-button" data-view="recover">Құпиясөзді ұмыттыңыз ба?</button>
+      </form>
+      <form id="register-form" hidden>
+        <label>Аты-жөні<input name="full_name" autocomplete="name" minlength="2" maxlength="160" required></label>
+        <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label>Құпиясөз <small>Кемінде 12 таңба</small><input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+        <button type="submit">Тіркелу</button>
+      </form>
+      <form id="recover-form" hidden>
+        <h2>Құпиясөзді қалпына келтіру</h2>
+        <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <button type="submit">Сілтеме жіберу</button>
+        <button type="button" class="text-button" data-view="login">Кіруге оралу</button>
+      </form>
+      <form id="reset-form" hidden>
+        <h2>Жаңа құпиясөз</h2>
+        <label>Құпиясөз <small>Кемінде 12 таңба</small><input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+        <button type="submit">Құпиясөзді өзгерту</button>
+      </form>
+    </div>
+  </section>
+  <section id="account" hidden>
+    <div class="account-header"><h1>Жеке кабинет</h1><span id="identity"></span></div>
+    <nav class="tabs account-nav" aria-label="Кабинет бөлімдері">
+      <button type="button" data-section="applications" aria-pressed="true">Өтінімдер</button>
+      <button type="button" data-section="profile" aria-pressed="false">Профиль</button>
+      <button type="button" data-section="notifications" aria-pressed="false">Хабарламалар</button>
+      <button id="service-tab" type="button" data-section="services" aria-pressed="false" hidden>Қызмет сұрауы</button>
+      <button type="button" data-section="admin" aria-pressed="false" hidden>Әкімші</button>
+      <button type="button" data-section="audit" aria-pressed="false" hidden>Аудит журналы</button>
+    </nav>
+    <section id="applications-section" class="workspace">
+      <div><h2>Менің өтінімдерім</h2><div id="my-applications"></div></div>
+      <form id="submit-form" class="panel">
+        <h2>Жаңа өтінім</h2>
+        <label>Өтінім атауы<input name="title" minlength="2" maxlength="180" required></label>
+        <label>Өтінім мәтіні<textarea name="statement" rows="5" maxlength="4000" required></textarea></label>
+        <button type="submit">Өтінім беру</button>
+      </form>
+    </section>
+    <section id="profile-section" hidden>
+      <form id="profile-form" class="panel profile">
+        <h2>Жеке мәліметтер</h2>
+        <label>Аты-жөні<input name="full_name" autocomplete="name" minlength="2" maxlength="160" required></label>
+        <label>Телефон<input name="phone" type="tel" autocomplete="tel" maxlength="32"></label>
+        <label>Қала<input name="city" autocomplete="address-level2" maxlength="100"></label>
+        <label>Тіл қалауы<select name="language"><option value="kk">Қазақша</option><option value="ru">Русский</option><option value="en">English</option></select></label>
+        <button type="submit">Сақтау</button>
+      </form>
+    </section>
+    <section id="notifications-section" hidden><h2>Хабарламалар</h2><div id="notifications"></div></section>
+    <section id="services-section" hidden>
+      <form id="service-form" class="panel profile">
+        <h2>Қызмет сұрауын жіберу</h2>
+        <label>Қызмет түрі<select name="kind">
+          <option value="consultation">Кеңес алу</option>
+          <option value="materials">Материалдар</option>
+          <option value="planning">Жоспарлау</option>
+        </select></label>
+        <button type="submit">Сұрау жіберу</button>
+      </form>
+    </section>
+    <section id="admin-section" hidden>
+      <div class="section-title"><h2>Өтінімдерді қарау</h2><label class="filter"><input id="pending-only" type="checkbox"> Қаралмағандары</label></div>
+      <div id="all-applications"></div>
+    </section>
+    <section id="audit-section" hidden><h2>Аудит журналы</h2><div id="audit"></div></section>
+  </section>
+  <noscript>Жеке кабинетті пайдалану үшін JavaScript қосыңыз.</noscript>
+</main>
+</body>
+</html>

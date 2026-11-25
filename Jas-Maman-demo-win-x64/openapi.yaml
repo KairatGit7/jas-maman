@@ -1,0 +1,939 @@
+openapi: "3.1.1"
+info:
+  title: "Жас маман REST API"
+  version: "1.0.0"
+  description: "Same-origin API for Taldykorgan Higher Polytechnic College. See API_CONTRACT.md for integration and security rules."
+servers:
+  -
+    url: "/"
+tags:
+  -
+    name: "Auth"
+    description: "Session and public registration."
+  -
+    name: "Admin"
+    description: "Specialist directory, activity statistics and request history."
+paths:
+  "/api/auth/login":
+    post:
+      operationId: "login"
+      security: []
+      tags:
+        - "Auth"
+      summary: "Validate credentials and create a cookie session."
+      parameters:
+        -
+          in: "header"
+          name: "X-CSRF-Token"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: "Authenticated user."
+          headers:
+            X-CSRF-Token:
+              description: "Opaque CSRF token for the current anonymous or authenticated session. An empty value clears the cached value."
+              schema:
+                type: "string"
+            Set-Cookie:
+              description: "Set, rotate or expire the HttpOnly session cookie as specified for this operation."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SessionUser"
+        "401":
+          description: "Invalid credentials."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/auth/register":
+    post:
+      operationId: "register"
+      security: []
+      tags:
+        - "Auth"
+      summary: "Create a specialist account without authenticating it."
+      parameters:
+        -
+          in: "header"
+          name: "X-CSRF-Token"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegisterInput"
+      responses:
+        "201":
+          description: "Specialist registered."
+          headers:
+            X-CSRF-Token:
+              description: "Opaque CSRF token for the current anonymous or authenticated session. An empty value clears the cached value."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RegisteredUser"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/auth/logout":
+    post:
+      operationId: "logout"
+      tags:
+        - "Auth"
+      summary: "Revoke the current session. Idempotent for an already absent session."
+      security:
+        -
+          sessionCookie: []
+        - {}
+      parameters:
+        -
+          in: "header"
+          name: "X-CSRF-Token"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "204":
+          description: "Session revoked, or already absent."
+          headers:
+            Set-Cookie:
+              description: "Set, rotate or expire the HttpOnly session cookie as specified for this operation."
+              schema:
+                type: "string"
+            X-CSRF-Token:
+              description: "Opaque CSRF token for the current anonymous or authenticated session. An empty value clears the cached value."
+              schema:
+                type: "string"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/auth/me":
+    get:
+      operationId: "me"
+      tags:
+        - "Auth"
+      summary: "Read the current session and bootstrap CSRF for guests."
+      security:
+        -
+          sessionCookie: []
+        - {}
+      responses:
+        "200":
+          description: "Current user and CSRF token."
+          headers:
+            X-CSRF-Token:
+              description: "Opaque CSRF token for the current anonymous or authenticated session. An empty value clears the cached value."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SessionUser"
+        "401":
+          description: "No authenticated session. Issue a CSRF token for the anonymous session."
+          headers:
+            X-CSRF-Token:
+              description: "Opaque CSRF token for the current anonymous or authenticated session. An empty value clears the cached value."
+              schema:
+                type: "string"
+            Set-Cookie:
+              description: "Set, rotate or expire the HttpOnly session cookie as specified for this operation."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/admin/users":
+    get:
+      operationId: "listSpecialists"
+      tags:
+        - "Admin"
+      summary: "List specialist accounts."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "query"
+          name: "page"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          in: "query"
+          name: "limit"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 20
+        -
+          in: "query"
+          name: "q"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 120
+            description: "Case-insensitive substring in full name or username."
+        -
+          in: "query"
+          name: "sort"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "recent"
+              - "name"
+              - "activity"
+            default: "recent"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SpecialistPage"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/admin/users/{id}":
+    get:
+      operationId: "getSpecialist"
+      tags:
+        - "Admin"
+      summary: "Read one specialist profile."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "path"
+          name: "id"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SpecialistDetail"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/admin/users/{id}/status":
+    patch:
+      operationId: "setSpecialistStatus"
+      tags:
+        - "Admin"
+      summary: "Set active or blocked and revoke sessions when blocked."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "path"
+          name: "id"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          in: "header"
+          name: "X-CSRF-Token"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SpecialistDetail"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StatusChange"
+  "/api/admin/statistics":
+    get:
+      operationId: "getStatistics"
+      tags:
+        - "Admin"
+      summary: "Read counters and daily request series."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "query"
+          name: "period"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "day"
+              - "week"
+              - "month"
+            default: "week"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Statistics"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/admin/statistics/top-users":
+    get:
+      operationId: "topSpecialists"
+      tags:
+        - "Admin"
+      summary: "Read up to three ranked specialists by count in the period."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "query"
+          name: "period"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "day"
+              - "week"
+              - "month"
+            default: "week"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/TopUser"
+                maxItems: 3
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/admin/requests":
+    get:
+      operationId: "listRequests"
+      tags:
+        - "Admin"
+      summary: "List all requests from newest to oldest."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "query"
+          name: "page"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          in: "query"
+          name: "limit"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RequestPage"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+  "/api/admin/users/{id}/requests":
+    get:
+      operationId: "listSpecialistRequests"
+      tags:
+        - "Admin"
+      summary: "Read request history for a specialist."
+      description: "Requires a current session with the admin role. Enforce authorization on the server."
+      security:
+        -
+          sessionCookie: []
+      parameters:
+        -
+          in: "path"
+          name: "id"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          in: "query"
+          name: "page"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          in: "query"
+          name: "limit"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RequestPage"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/Invalid"
+        "429":
+          "$ref": "#/components/responses/RateLimit"
+        "500":
+          "$ref": "#/components/responses/Internal"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: "apiKey"
+      in: "cookie"
+      name: "__Host-jas_session"
+      description: "Opaque HttpOnly cookie for the authenticated session."
+  schemas:
+    Role:
+      type: "string"
+      enum:
+        - "admin"
+        - "specialist"
+    AccountStatus:
+      type: "string"
+      enum:
+        - "active"
+        - "blocked"
+    LoginInput:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "identifier"
+        - "password"
+      properties:
+        identifier:
+          type: "string"
+          minLength: 1
+          maxLength: 254
+        password:
+          type: "string"
+          format: "password"
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+    RegisterInput:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "fullName"
+        - "email"
+        - "username"
+        - "password"
+      properties:
+        fullName:
+          type: "string"
+          minLength: 3
+          maxLength: 120
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 32
+          pattern: "^[a-z0-9][a-z0-9_.-]{2,31}$"
+        password:
+          type: "string"
+          format: "password"
+          writeOnly: true
+          minLength: 12
+          maxLength: 128
+          description: "At least one Unicode letter, one ASCII digit and one special character (not a letter, combining mark, number or whitespace)."
+    SessionUser:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "fullName"
+        - "username"
+        - "role"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        fullName:
+          type: "string"
+          minLength: 3
+          maxLength: 120
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 32
+          pattern: "^[a-z0-9][a-z0-9_.-]{2,31}$"
+        role:
+          "$ref": "#/components/schemas/Role"
+    RegisteredUser:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "fullName"
+        - "username"
+        - "role"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        fullName:
+          type: "string"
+          minLength: 3
+          maxLength: 120
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 32
+          pattern: "^[a-z0-9][a-z0-9_.-]{2,31}$"
+        role:
+          const: "specialist"
+    Specialist:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "fullName"
+        - "displayName"
+        - "username"
+        - "status"
+        - "requestCount"
+        - "registeredAt"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        fullName:
+          type: "string"
+          minLength: 3
+          maxLength: 120
+        displayName:
+          type: "string"
+          maxLength: 120
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 32
+          pattern: "^[a-z0-9][a-z0-9_.-]{2,31}$"
+        status:
+          "$ref": "#/components/schemas/AccountStatus"
+        requestCount:
+          type: "integer"
+          minimum: 0
+        registeredAt:
+          type: "string"
+          format: "date-time"
+    SpecialistDetail:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "fullName"
+        - "displayName"
+        - "username"
+        - "status"
+        - "requestCount"
+        - "registeredAt"
+        - "email"
+        - "lastActiveAt"
+        - "todayRequestCount"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        fullName:
+          type: "string"
+          minLength: 3
+          maxLength: 120
+        displayName:
+          type: "string"
+          maxLength: 120
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 32
+          pattern: "^[a-z0-9][a-z0-9_.-]{2,31}$"
+        status:
+          "$ref": "#/components/schemas/AccountStatus"
+        requestCount:
+          type: "integer"
+          minimum: 0
+        registeredAt:
+          type: "string"
+          format: "date-time"
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+        lastActiveAt:
+          type:
+            - "string"
+            - "null"
+          format: "date-time"
+        todayRequestCount:
+          type: "integer"
+          minimum: 0
+    StatusChange:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "status"
+      properties:
+        status:
+          "$ref": "#/components/schemas/AccountStatus"
+    SpecialistPage:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "items"
+        - "total"
+        - "page"
+        - "limit"
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Specialist"
+        total:
+          type: "integer"
+          minimum: 0
+        page:
+          type: "integer"
+          minimum: 1
+        limit:
+          type: "integer"
+          minimum: 1
+          maximum: 100
+    RequestRecord:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "userId"
+        - "kind"
+        - "status"
+        - "createdAt"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        userId:
+          type: "string"
+          format: "uuid"
+        kind:
+          type: "string"
+          enum:
+            - "consultation"
+            - "materials"
+            - "planning"
+        status:
+          type: "string"
+          enum:
+            - "open"
+            - "closed"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    RequestPage:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "items"
+        - "total"
+        - "page"
+        - "limit"
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/RequestRecord"
+        total:
+          type: "integer"
+          minimum: 0
+        page:
+          type: "integer"
+          minimum: 1
+        limit:
+          type: "integer"
+          minimum: 1
+          maximum: 100
+    DailyPoint:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "date"
+        - "count"
+      properties:
+        date:
+          type: "string"
+          format: "date"
+        count:
+          type: "integer"
+          minimum: 0
+    Statistics:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "totalSpecialists"
+        - "newRegistrations"
+        - "totalRequests"
+        - "todayRequests"
+        - "points"
+      properties:
+        totalSpecialists:
+          type: "integer"
+          minimum: 0
+        newRegistrations:
+          type: "integer"
+          minimum: 0
+        totalRequests:
+          type: "integer"
+          minimum: 0
+        todayRequests:
+          type: "integer"
+          minimum: 0
+        points:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/DailyPoint"
+          maxItems: 30
+    TopUser:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "displayName"
+        - "requestCount"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        displayName:
+          type: "string"
+        requestCount:
+          type: "integer"
+          minimum: 1
+    FieldCode:
+      type: "string"
+      enum:
+        - "required"
+        - "nameFormat"
+        - "emailFormat"
+        - "usernameFormat"
+        - "passwordFormat"
+        - "emailTaken"
+        - "usernameTaken"
+        - "tooLong"
+    ErrorEnvelope:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "error"
+      properties:
+        error:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "code"
+          properties:
+            code:
+              type: "string"
+              enum:
+                - "UNAUTHENTICATED"
+                - "INVALID_CREDENTIALS"
+                - "ACCOUNT_BLOCKED"
+                - "FORBIDDEN"
+                - "CSRF_FAILED"
+                - "NOT_FOUND"
+                - "CONFLICT"
+                - "VALIDATION_FAILED"
+                - "RATE_LIMITED"
+                - "INTERNAL_ERROR"
+            fields:
+              type: "object"
+              additionalProperties:
+                "$ref": "#/components/schemas/FieldCode"
+  responses:
+    Unauthorized:
+      description: "Missing, blocked or expired session."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: "Permission denied, account blocked or CSRF/origin check failed."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: "Specialist not found."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: "Username or email already exists."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Invalid:
+      description: "Invalid input or query."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    RateLimit:
+      description: "Rate limited."
+      headers:
+        Retry-After:
+          schema:
+            type: "string"
+          description: "Delay in seconds or an HTTP date."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"
+    Internal:
+      description: "Unexpected server error."
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorEnvelope"

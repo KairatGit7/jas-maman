@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+private_uploads/
+backups/
+Jas-Maman-demo-win-x64/node.exe
