@@ -1,8 +1,15 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
 
-Password = Annotated[str, StringConstraints(min_length=12, max_length=128)]
+
+def require_nonblank(password: str) -> str:
+    if not password.strip():
+        raise ValueError("Use at least one non-space character")
+    return password
+
+
+Password = Annotated[str, StringConstraints(min_length=6, max_length=128), AfterValidator(require_nonblank)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=160)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 

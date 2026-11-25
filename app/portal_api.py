@@ -2,7 +2,6 @@
 
 import re
 import secrets
-import unicodedata
 from collections import OrderedDict
 from datetime import datetime, time, timedelta, timezone
 from threading import Lock
@@ -22,6 +21,7 @@ from app.auth import (
     password_matches, session_token, set_session,
 )
 from app.models import AuditLog, LoginSession, ServiceRequest, User, UserProfile
+from app.schemas import Password
 
 CSRF_HEADER = "X-CSRF-Token"
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -53,7 +53,7 @@ class Registration(Input):
     fullName: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
     email: EmailStr
     username: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=USERNAME)]
-    password: Annotated[str, StringConstraints(min_length=12, max_length=128)]
+    password: Password
 
 
 class ChangeStatus(Input):
@@ -227,11 +227,7 @@ def make_portal_router(get_db):
         check_csrf(request)
         email = str(data.email).lower()
         limits.check("register", request.client.host if request.client else "", email)
-        password = data.password
-        if not (any(ch.isalpha() for ch in password) and any(ch in "0123456789" for ch in password)
-                and any(unicodedata.category(ch)[0] in "PS" for ch in password)):
-            raise PortalError(422, "VALIDATION_FAILED", {"password": "passwordFormat"})
-        user = User(email=email, username=data.username, password_hash=hasher.hash(password),
+        user = User(email=email, username=data.username, password_hash=hasher.hash(data.password),
                     profile=UserProfile(full_name=data.fullName))
         db.add(user)
         try:

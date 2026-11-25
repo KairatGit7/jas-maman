@@ -60,6 +60,13 @@ function bind(form, action) {
   });
 }
 
+function validateNewPassword(password) {
+  const length = [...password].length;
+  if (!password.trim() || length < 6 || length > 128) {
+    throw new Error("6–128 таңба енгізіңіз. Құпиясөз тек бос орындардан тұрмауы керек.");
+  }
+}
+
 function guestView(view) {
   $("#guest").hidden = false;
   $("#account").hidden = true;
@@ -247,6 +254,7 @@ $("#pending-only").addEventListener("change", () => perform(null, () => refresh(
 for (const action of ["login", "register"]) {
   const form = $("#" + action + "-form");
   bind(form, async (payload) => {
+    if (action === "register") validateNewPassword(payload.password);
     await api("/" + action, { method: "POST", payload });
     form.reset();
     await account();
@@ -257,6 +265,7 @@ bind($("#recover-form"), async (payload) => {
   notify("Бұл мекенжайға тіркелгі байланыстырылған болса, қалпына келтіру сілтемесі жіберіледі.");
 });
 bind($("#reset-form"), async (payload) => {
+  validateNewPassword(payload.password);
   await api("/password/reset", { method: "POST", payload: { ...payload, token: resetToken } });
   $("#reset-form").reset();
   resetToken = null;

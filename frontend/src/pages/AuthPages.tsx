@@ -11,7 +11,7 @@ import { authService } from '../services/auth'
 
 function Field({ label, error, hint, type = 'text', ...props }: {
   label: Message; error?: string; hint?: Message; type?: HTMLInputTypeAttribute; name: string;
-  autoComplete: string; maxLength: number; placeholder?: string; defaultValue?: string;
+  autoComplete: string; maxLength?: number; placeholder?: string; defaultValue?: string;
 }) {
   const id = useId()
   const [visible, setVisible] = useState(false)
@@ -127,9 +127,9 @@ function AuthForm({ register }: { register: boolean }) {
         <Field label="username" name="username" autoComplete="username" maxLength={32} error={local('username')} />
       </> : <Field label="identifier" name="identifier" autoComplete="username" maxLength={254} error={local('identifier')}
         placeholder={t('identifierHint')} defaultValue={typeof location.state?.identifier === 'string' ? location.state.identifier : undefined} />}
-      <Field label="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} maxLength={128}
+      <Field label="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
         error={local('password')} placeholder={register ? undefined : t('passwordHint')} hint={register ? 'passwordRule' : undefined} />
-      {register && <Field label="confirm" name="confirm" type="password" autoComplete="new-password" maxLength={128} error={local('confirm')} />}
+      {register && <Field label="confirm" name="confirm" type="password" autoComplete="new-password" error={local('confirm')} />}
       <button className="button primary auth-submit" disabled={busy} type="submit">
         <span>{t(busy ? register ? 'saving' : 'signingIn' : register ? 'register' : 'login')}</span><ArrowRight />
       </button>

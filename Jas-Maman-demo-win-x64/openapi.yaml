@@ -607,9 +607,9 @@ components:
           type: "string"
           format: "password"
           writeOnly: true
-          minLength: 12
+          minLength: 6
           maxLength: 128
-          description: "At least one Unicode letter, one ASCII digit and one special character (not a letter, combining mark, number or whitespace)."
+          description: "Passphrases with spaces are allowed. At least one non-whitespace character is required."
     SessionUser:
       type: "object"
       additionalProperties: false

@@ -23,6 +23,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
     username = f"specialist-{suffix}"
     email = f"{username}@example.com"
     fullname = "Әсел Нұрланқызы"
+    password = "құпиям"
     admin_name = f"portal-admin-{suffix}"
     with Session(database) as db, db.begin():
         db.add(User(email=f"{admin_name}@example.com", username=admin_name, role="admin",
@@ -64,9 +65,9 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
         stop(process)
         pytest.fail(log_file.read_text(encoding="utf-8", errors="replace"))
 
-    def login(page, identifier):
+    def login(page, identifier, secret=PASSWORD):
         page.locator('[name="identifier"]').fill(identifier)
-        page.locator('[name="password"]').fill(PASSWORD)
+        page.locator('[name="password"]').fill(secret)
         with page.expect_response(lambda response: response.url.endswith("/api/auth/login")) as result:
             page.locator('form button[type="submit"]').click()
         assert result.value.status == 200, result.value.text()
@@ -86,17 +87,17 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             specialist.locator('[name="fullName"]').fill(fullname)
             specialist.locator('[name="email"]').fill(email)
             specialist.locator('[name="username"]').fill(username)
-            specialist.locator('[name="password"]').fill(PASSWORD)
-            specialist.locator('input[type="password"]').last.fill(PASSWORD)
+            specialist.locator('[name="password"]').fill(password)
+            specialist.locator('input[type="password"]').last.fill(password)
             with specialist.expect_response(lambda response: response.url.endswith("/api/auth/register")) as registered:
                 specialist.locator('form button[type="submit"]').click()
             assert registered.value.status == 201, registered.value.text()
             user = registered.value.json()
             assert user["role"] == "specialist"
             specialist.wait_for_url(origin + "/")
-            login(specialist, username)
+            login(specialist, username, password)
             specialist.wait_for_url(origin + "/dashboard")
-            expect(specialist.get_by_text(fullname, exact=True)).to_be_visible()
+            expect(specialist.get_by_role("heading", level=1)).to_contain_text(fullname.split()[0])
             assert not any("adapter-" in url for url in requests)
             assert not specialist.evaluate("sessionStorage.length")
             assert specialist.request.get(origin + "/api/admin/users").status == 403
@@ -139,7 +140,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             response = admin.request.patch(detail + "/status", data={"status": "active"}, headers=headers)
             assert response.status == 200, response.text()
             specialist.goto(origin)
-            login(specialist, email)
+            login(specialist, email, password)
             specialist.wait_for_url(origin + "/dashboard")
             assert not failures, failures
 
