@@ -7,6 +7,7 @@ import { workspaceService } from '../../services/workspace'
 import type { LessonDraft, LessonFields, LessonPlan, Stage } from '../../types/workspace'
 import { useSession } from '../auth/session'
 import { officialLink, regulatoryDocuments } from './catalog'
+import { formatLessonDate, LessonDateField, parseLessonDate } from './LessonDateField'
 import {
   contentFields, identityFields, newLesson, newStage, stageFields, stageMinutesValid, supplementalFields, totalMinutes,
 } from './lesson-format'
@@ -17,6 +18,7 @@ function editableDraft(plan: LessonPlan): LessonDraft {
   const fields = newLesson().fields
   // Ignore obsolete teacher values in demo drafts created by the former editor.
   for (const key of Object.keys(fields) as (keyof LessonFields)[]) fields[key] = plan.fields[key] ?? ''
+  fields.date = formatLessonDate(fields.date)
   return { fields, stages: plan.stages, template: plan.template }
 }
 
@@ -66,8 +68,11 @@ export function LessonPage() {
 
   async function saveDraft() {
     if (!draft.fields.topic.trim()) { action.setProblem('planTitleRequired'); return }
+    const date = parseLessonDate(draft.fields.date)
+    if (date === null) { action.setProblem('invalidLessonDate'); return }
     if (!stageMinutesValid(draft)) { action.setProblem('invalidDuration'); return }
-    const result = await action.act(() => workspaceService.savePlan(draft, loaded.current ?? undefined), 'planSaved')
+    const snapshot = { ...draft, fields: { ...draft.fields, date } }
+    const result = await action.act(() => workspaceService.savePlan(snapshot, loaded.current ?? undefined), 'planSaved')
     if (result) {
       loaded.current = result.value.id
       setParams({ section: 'lesson', plan: result.value.id }, { replace: true })
@@ -77,6 +82,8 @@ export function LessonPage() {
   }
 
   async function createPdf() {
+    const date = parseLessonDate(draft.fields.date)
+    if (date === null) { action.setProblem('invalidLessonDate'); return }
     const required = [...identityFields, ...contentFields]
     if (required.some(([key]) => !draft.fields[key].trim()) || !draft.stages.length ||
         draft.stages.some(stage => !stage.name.trim())) {
@@ -84,7 +91,8 @@ export function LessonPage() {
       return
     }
     if (!stageMinutesValid(draft)) { action.setProblem('invalidDuration'); return }
-    const result = await action.act(() => workspaceService.createLessonPdf(draft, lang), 'pdfCreated')
+    const snapshot = { ...draft, fields: { ...draft.fields, date } }
+    const result = await action.act(() => workspaceService.createLessonPdf(snapshot, lang), 'pdfCreated')
     if (result) files.refresh()
   }
 
@@ -102,8 +110,10 @@ export function LessonPage() {
               {source && <a href={source} className="text-link" rel="noreferrer" target="_blank">{t('officialTemplate')}</a>}</div>
             <div className="form-grid">
               <label className="wide-field">{t('teacherName')}<input readOnly value={user?.fullName ?? ''} /></label>
-              {identityFields.map(([key, label]) => <label className={key === 'topic' ? 'wide-field' : undefined} key={key}>
-                {t(label)}<input type={key === 'date' ? 'date' : 'text'} maxLength={160} required
+              {identityFields.map(([key, label]) => key === 'date' ?
+                <LessonDateField key={key} value={draft.fields.date} onChange={value => change(key, value)} /> :
+                <label className={key === 'topic' ? 'wide-field' : undefined} key={key}>
+                {t(label)}<input maxLength={160} required
                   value={draft.fields[key]} onChange={event => change(key, event.target.value)} /></label>)}
             </div>
           </section>

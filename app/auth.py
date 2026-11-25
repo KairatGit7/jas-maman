@@ -86,7 +86,7 @@ def send_reset_email(settings: Settings, recipient: str, token: str) -> None:
     message = EmailMessage()
     message["From"] = settings.smtp_from
     message["To"] = recipient
-    message["Subject"] = "Жас маман · Құпиясөзді қалпына келтіру"
+    message["Subject"] = "METHOD SPACE · Құпиясөзді қалпына келтіру"
     message.set_content(
         f"Сілтеме 30 минут жарамды.\n\n{settings.app_origin}/cabinet#reset={token}\n"
         "Сұрауды өзіңіз жібермесеңіз, осы хабарды елемеңіз."

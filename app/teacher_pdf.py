@@ -95,7 +95,8 @@ def render_teacher_pdf(kind: str, language: str, teacher: str, snapshot: dict) -
     if fields.get("organization"):
         body.append(p(fields["organization"], institution))
     body.append(p(labels[kind], title))
-    common = [("teacher", teacher), ("group", fields["group"]), ("date", fields["date"]), ("topic", fields["topic"])]
+    formatted_date = ".".join(reversed(fields["date"].split("-")))
+    common = [("teacher", teacher), ("group", fields["group"]), ("date", formatted_date), ("topic", fields["topic"])]
     if kind == "lesson":
         common.append(("discipline", fields["discipline"]))
     body.append(table([[p(labels[key], bold), p(value)] for key, value in common], (.29, .71)))

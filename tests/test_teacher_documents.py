@@ -109,6 +109,7 @@ def test_teacher_pdf_mysql_ownership_validation_and_storage(settings, database, 
         assert len(response.content) == start["sizeBytes"]
         words, count = read_text(response.content)
         assert count == 1 and LETTERS in words and NAME in words and "Лист начала занятия" in words
+        assert "25.11.2026" in words
 
         stage = dict(name="Талдау", minutes=15, teacher=("Әдіс пен тапсырманы түсіндіру. " * 61) + "СОҢҒЫЖОЛ",
                      learner="Есеп шығару", assessment="", resources="")
@@ -225,7 +226,7 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             first.get_by_role("button", name="PDF жасау").click()
             expect(first.get_by_text("Міндетті жолдарды толтырыңыз.")).to_be_visible()
             fields = {
-                "Топ": "Т-21", "Күні": "2026-11-25", "Сабақ тақырыбы": lesson_title,
+                "Топ": "Т-21", "Күні": "25.11.2026", "Сабақ тақырыбы": lesson_title,
                 "Білім беру ұйымы": "Колледж", "Модуль немесе пән": "Технология", "Курс": "2",
                 "Сабақ түрі": "Практика", "Оқу мақсаттары мен міндеттері": "Мәтінді оқу",
                 "Күтілетін нәтижелер": "Білімді қолдану", "Кезеңнің атауы": "Қорытынды",
@@ -234,20 +235,32 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             for label, value in fields.items():
                 first.get_by_label(label, exact=True).fill(value)
             first.get_by_label("Қажетті ресурстар", exact=True).first.fill("Оқу құралы")
+            date_field = first.get_by_label("Күні", exact=True)
+            expect(date_field).to_have_attribute("placeholder", "КК.АА.ЖЖЖЖ")
+            date_field.fill("30.02.2026")
+            first.get_by_role("button", name="Жобаны сақтау").click()
+            expect(first.get_by_text("Дұрыс күнді КК.АА.ЖЖЖЖ пішімінде енгізіңіз.")).to_be_visible()
+            date_field.fill("25.11.2026")
+            first.get_by_role("button", name="Жобаны сақтау").click()
+            expect(first.get_by_text("Сабақ жоспары сақталды.")).to_be_visible()
+            assert first.request.get(origin + DRAFTS).json()[0]["fields"]["date"] == START_FIELDS["date"]
+            first.reload()
+            expect(date_field).to_have_value("25.11.2026")
             first.get_by_role("button", name="PDF жасау").click()
             listing = first.locator(".teacher-pdf-list")
             expect(listing.get_by_text(lesson_title, exact=True)).to_be_visible()
             assert listing.bounding_box()["x"] > first.locator(".teacher-document-form").bounding_box()["x"]
             with first.expect_download() as download:
                 listing.get_by_role("button", name="PDF жүктеп алу").click()
-            assert NAME in read_text(Path(download.value.path()).read_bytes())[0]
+            words = read_text(Path(download.value.path()).read_bytes())[0]
+            assert NAME in words and "25.11.2026" in words
 
             first.get_by_role("link", name="Сабақ бастау парағы").click()
             expect(listing.get_by_text(lesson_title, exact=True)).to_have_count(0)
             first.get_by_role("button", name="Русский").click()
             expect(first.get_by_role("heading", name="Лист начала занятия")).to_be_visible()
             expect(first.get_by_label("ФИО преподавателя")).to_have_value(NAME)
-            for label, value in {"Группа": "Т-21", "Дата": "2026-11-25", "Тема занятия": start_title}.items():
+            for label, value in {"Группа": "Т-21", "Дата": "25.11.2026", "Тема занятия": start_title}.items():
                 first.get_by_label(label, exact=True).fill(value)
             first.route(origin + STARTS, lambda route: route.abort() if route.request.method == "POST" else route.continue_())
             first.get_by_role("button", name="Создать PDF").click()
@@ -262,7 +275,9 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             first.close()
 
         with running_portal(origin, port, settings, tmp_path):
-            mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                                      color_scheme="dark")
+            mobile.add_init_script("localStorage.setItem('jas-maman:theme', 'dark')")
             mobile.on("pageerror", lambda error: errors.append(str(error)))
             browser_login(mobile, username)
             mobile.goto(origin + "/dashboard?section=lesson-start")
@@ -271,8 +286,7 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             expect(mobile.get_by_label("Оқытушының аты-жөні", exact=True)).to_have_value(NAME)
             assert listing.bounding_box()["y"] > mobile.locator(".teacher-document-form").bounding_box()["y"]
             assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
-            mobile.locator(".theme-control").click()
-            expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
+            expect(mobile.locator("html")).to_have_css("color-scheme", "light")
             expect(mobile.get_by_role("heading", name="Сабақ бастау парағы")).to_be_visible()
             with mobile.expect_download() as download:
                 listing.get_by_role("button", name="PDF жүктеп алу").click()

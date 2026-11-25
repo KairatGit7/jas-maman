@@ -4,7 +4,6 @@ import ru from './ru.json'
 import { ApiError } from '../api/errors'
 
 type Lang = 'kk' | 'ru'
-type Theme = 'light' | 'dark'
 export type Message = keyof typeof kk
 type Vars = Record<string, string | number>
 const localClock = new Intl.DateTimeFormat('en-GB', {
@@ -13,7 +12,7 @@ const localClock = new Intl.DateTimeFormat('en-GB', {
 })
 const messages: Record<Lang, Record<Message, string>> = { kk, ru }
 const prefs = createContext<{
-  lang: Lang; theme: Theme; setLang: (lang: Lang) => void; setTheme: (theme: Theme) => void;
+  lang: Lang; setLang: (lang: Lang) => void;
   t: (key: Message, vars?: Vars) => string; number: (value: number) => string;
   date: (value: string, time?: boolean | 'long') => string;
 } | null>(null)
@@ -25,12 +24,10 @@ function save(key: string, value: string) {
 }
 export function Preferences({ children }: { children: ReactNode }) {
   const [lang, setLanguage] = useState<Lang>(() => read('language') === 'ru' ? 'ru' : 'kk')
-  const [theme, setColor] = useState<Theme>(() => read('theme') === 'dark' ? 'dark' : 'light')
   useEffect(() => { document.documentElement.lang = lang; save('language', lang) }, [lang])
-  useEffect(() => { document.documentElement.dataset.theme = theme; save('theme', theme) }, [theme])
   const locale = lang === 'kk' ? 'kk-KZ' : 'ru-KZ'
   return <prefs.Provider value={{
-    lang, theme, setLang: setLanguage, setTheme: setColor,
+    lang, setLang: setLanguage,
     t: (key, vars) => messages[lang][key].replace(/\{(\w+)\}/g, (match, name: string) => String(vars?.[name] ?? match)),
     number: value => new Intl.NumberFormat(locale).format(value),
     date: (value, time) => {

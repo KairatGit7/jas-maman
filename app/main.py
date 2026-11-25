@@ -110,7 +110,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
         finally:
             engine.dispose()
 
-    app = FastAPI(title="Жас маман", lifespan=lifespan)
+    app = FastAPI(title="METHOD SPACE", lifespan=lifespan)
     app.state.settings = settings
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
     app.mount("/cabinet-assets", StaticFiles(directory=STATIC), name="cabinet-assets")

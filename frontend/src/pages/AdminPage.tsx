@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useMatch } from 'react-router'
 import { isDemo } from '../api/client'
 import { Logout } from '../components/Logout'
-import { Brand, Controls } from '../components/Shell'
+import { Brand, Controls, SITE_NAME } from '../components/Shell'
 import { Overview } from '../features/admin/Charts'
 import { Avatar, Directory } from '../features/admin/Directory'
 import { RequestList } from '../features/admin/UserDetail'
@@ -34,7 +34,7 @@ export function AdminPage() {
 
   return <div className={`admin-layout ${collapsed ? 'collapsed' : ''}`}>
     <header className="app-top admin-top">
-      <Link to="/admin" aria-label="Жас маман"><Brand /></Link>
+      <Link to="/admin" aria-label={SITE_NAME}><Brand /></Link>
       <div className="top-context"><span>{t('adminPanel')}</span></div>
       <Controls />
       {user && <div className="top-profile"><Avatar name={user.fullName} /><span>{t('admin')}</span></div>}
@@ -76,16 +76,14 @@ export function AdminPage() {
 }
 
 function AdminSettings() {
-  const { t, theme, setTheme, lang, setLang } = useText()
+  const { t, lang, setLang } = useText()
   return <section className="overview">
     <div className="overview-head"><h1>{t('settings')}</h1></div>
     <div className="panel chart-panel settings-grid">
       <label><span id="settings-language">{t('language')}</span><select aria-labelledby="settings-language" value={lang} onChange={event => setLang(event.target.value === 'ru' ? 'ru' : 'kk')}>
         <option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru">Русский</option>
       </select></label>
-      <label><span id="settings-theme">{t('theme')}</span><select aria-labelledby="settings-theme" value={theme} onChange={event => setTheme(event.target.value === 'dark' ? 'dark' : 'light')}>
-        <option value="light">{t('light')}</option><option value="dark">{t('dark')}</option>
-      </select></label>
+
       {isDemo && <p className="demo-label"><span className="demo-dot" aria-hidden="true" />{t('demo')}</p>}
       {__JAS_CABINET__ && <a className="button secondary fit" href="/cabinet"><ClipboardList />{t('reviewApplications')}</a>}
     </div>

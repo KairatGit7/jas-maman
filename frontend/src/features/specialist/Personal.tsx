@@ -133,7 +133,7 @@ export function PersonalPage() {
 }
 
 export function WorkspaceSettings() {
-  const { t, lang, setLang, theme, setTheme } = useText()
+  const { t, lang, setLang } = useText()
   return <div className="workspace-stack">
     <PageHeading title="settings" />
     <section className="panel workspace-panel workspace-form">
@@ -142,9 +142,7 @@ export function WorkspaceSettings() {
         <label>{t('language')}<select aria-label={t('language')} value={lang} onChange={event => setLang(event.target.value === 'ru' ? 'ru' : 'kk')}>
           <option lang="kk" value="kk">Қазақша</option><option lang="ru" value="ru">Русский</option>
         </select></label>
-        <label>{t('theme')}<select aria-label={t('theme')} value={theme} onChange={event => setTheme(event.target.value === 'dark' ? 'dark' : 'light')}>
-          <option value="light">{t('light')}</option><option value="dark">{t('dark')}</option>
-        </select></label>
+
       </div>
     </section>
   </div>

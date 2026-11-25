@@ -1,7 +1,7 @@
 import { BookOpen, ClipboardList, FileText, FolderOpen, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Settings2, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { Brand, Controls } from '../components/Shell'
+import { Brand, Controls, SITE_NAME } from '../components/Shell'
 import { Notice } from '../components/Feedback'
 import { Logout } from '../components/Logout'
 import { useText, type Message } from '../i18n/preferences'
@@ -41,7 +41,7 @@ export function SpecialistPage() {
 
   return <div className={`admin-layout specialist-workspace ${collapsed ? 'collapsed' : ''}`}>
     <header className="app-top">
-      <Link to="/dashboard" aria-label="Жас маман"><Brand /></Link>
+      <Link to="/dashboard" aria-label={SITE_NAME}><Brand /></Link>
       <div className="top-context"><span>{t('workspace')}</span></div>
       <Controls />
     </header>
