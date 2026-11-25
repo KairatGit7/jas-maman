@@ -1,0 +1,89 @@
+import { useCallback, useRef, useState } from 'react'
+import { ShieldBan, ShieldCheck } from 'lucide-react'
+import { Dialog } from '../../components/Dialog'
+import { Loading, Notice, Retry } from '../../components/Feedback'
+import { useResource } from '../../hooks/useResource'
+import { errorMessage, useText, type Message } from '../../i18n/preferences'
+import { adminService } from '../../services/admin'
+import type { Page, SpecialistDetail } from '../../types/api'
+import type { WorkspaceRequest } from '../../types/workspace'
+import { Avatar, Pagination, UserStatus } from './Directory'
+
+export function RequestList({ load }: { load: (page: number, signal: AbortSignal) => Promise<Page<WorkspaceRequest>> }) {
+  const { t, date } = useText()
+  const [page, setPage] = useState(1)
+  const fetchPage = useCallback((signal: AbortSignal) => load(page, signal), [load, page])
+  const result = useResource(fetchPage)
+  if (result.loading) return <Loading />
+  if (result.error) return <Retry message={t(errorMessage(result.error))} retry={result.refresh} />
+  if (!result.data?.items.length) return <p className="empty">{t('noHistory')}</p>
+  return <>
+    <ul className="history-list">{result.data.items.map(item => <li key={item.id}>
+      <div><strong>{t(item.kind)}</strong><time dateTime={item.createdAt}>{date(item.createdAt, true)}</time>
+        {item.section && <span className="muted">{t(item.section === 'documents' ? 'regulations' : item.section)}</span>}
+        {item.message && <p className="request-message">{item.message}</p>}
+      </div>
+      <span className="request-state">{t(item.status)}</span>
+    </li>)}</ul>
+    <Pagination page={page} total={result.data.total} limit={result.data.limit} change={setPage} />
+  </>
+}
+
+export function UserDetail({ id, close, changed }: { id: string; close: () => void; changed: (user: SpecialistDetail) => void }) {
+  const { t, date, number } = useText()
+  const [pending, setPending] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [updated, setUpdated] = useState<SpecialistDetail>()
+  const [error, setError] = useState<Message>()
+  const lock = useRef(false)
+  const load = useCallback((signal: AbortSignal) => adminService.user(id, signal), [id])
+  const history = useCallback((page: number, signal: AbortSignal) => adminService.history(id, page, signal), [id])
+  const result = useResource(load)
+  const user = updated ?? result.data
+  const blocking = user?.status === 'active'
+
+  async function update() {
+    if (!user || lock.current) return
+    lock.current = true
+    setPending(true)
+    setError(undefined)
+    try {
+      const next = await adminService.setStatus(id, blocking ? 'blocked' : 'active')
+      setUpdated(next)
+      changed(next)
+      setConfirm(false)
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { lock.current = false; setPending(false) }
+  }
+  return <Dialog title={t('detail')} close={() => { if (!lock.current) close() }} drawer>
+    {result.loading && <Loading />}
+    {result.error ? <Retry message={t(errorMessage(result.error))} retry={result.refresh} /> : null}
+    {user && <>
+      <div className="profile-title"><Avatar name={user.displayName} /><div><h3>{user.fullName}</h3><p>@{user.username}</p></div></div>
+      <dl className="profile-grid">
+        <div><dt>{t('email')}</dt><dd>{user.email}</dd></div>
+        <div><dt>{t('status')}</dt><dd><UserStatus status={user.status} /></dd></div>
+        <div><dt>{t('registeredAt')}</dt><dd>{date(user.registeredAt, true)}</dd></div>
+        <div><dt>{t('lastActive')}</dt><dd>{user.lastActiveAt ? date(user.lastActiveAt, true) : t('noDate')}</dd></div>
+        <div><dt>{t('totalRequests')}</dt><dd>{number(user.requestCount)}</dd></div>
+        <div><dt>{t('todayRequests')}</dt><dd>{number(user.todayRequestCount)}</dd></div>
+      </dl>
+      <div className="status-action">
+        {updated && !confirm && <Notice tone="success">{t('updated')}</Notice>}
+        {error && <Notice>{t(error)}</Notice>}
+        {confirm ? <div className="stack-sm">
+          <strong>{t(blocking ? 'confirmBlock' : 'confirmUnblock')}</strong>
+          <div className="action-row">
+            <button type="button" disabled={pending} className={`button ${blocking ? 'danger' : 'primary'}`} onClick={() => void update()}>
+              {t(pending ? 'saving' : blocking ? 'block' : 'unblock')}
+            </button>
+            <button type="button" disabled={pending} className="button secondary" onClick={() => { setConfirm(false); setError(undefined) }}>{t('cancel')}</button>
+          </div>
+        </div> : <button type="button" className={`button secondary ${blocking ? 'danger-outline' : ''}`} onClick={() => setConfirm(true)}>
+          {blocking ? <ShieldBan /> : <ShieldCheck />}{t(blocking ? 'block' : 'unblock')}
+        </button>}
+      </div>
+      <section><h3 className="history-title">{t('history')}</h3><RequestList load={history} /></section>
+    </>}
+  </Dialog>
+}
