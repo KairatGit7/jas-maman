@@ -55,6 +55,7 @@ export function errorMessage(error: unknown, context?: 'login'): Message {
   if (error.status === 403) return error.code === 'ACCOUNT_BLOCKED' ? 'blockedError' : 'forbidden'
   if (error.status === 404) return 'missing'
   if (error.status === 409) return 'conflict'
+  if (error.status === 413) return 'payloadTooLarge'
   if (error.status === 422) return 'invalidData'
   if (error.status === 429) return 'rateLimit'
   return error.status === 0 ? 'unavailable' : 'serverError'

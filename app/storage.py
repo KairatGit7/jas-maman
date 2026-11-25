@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -44,3 +45,46 @@ def save_upload(root: Path, upload: UploadFile) -> tuple[str, str, str, int]:
             target.unlink(missing_ok=True)
             raise
     return key, name, mime, size
+
+
+def allocate_teacher_pdf_key() -> str:
+    return f"teacher-{uuid4().hex}.pdf"
+
+
+def teacher_pdf_path(root: Path, key: str) -> Path:
+    if re.fullmatch(r"teacher-[0-9a-f]{32}\.pdf", key) is None:
+        raise ValueError("Invalid teacher PDF storage key")
+    path = root / key
+    if path.is_symlink():
+        raise ValueError("A teacher PDF cannot be a symbolic link")
+    return path
+
+
+def write_teacher_pdf(root: Path, key: str, content: bytes) -> None:
+    path = teacher_pdf_path(root, key)
+    with path.open("xb") as output:
+        try:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        except BaseException:
+            output.close()
+            path.unlink(missing_ok=True)
+            raise
+
+
+def read_teacher_pdf(root: Path, key: str, size: int) -> bytes:
+    if not 0 < size <= 8 * 1024 * 1024:
+        raise ValueError("Invalid teacher PDF size")
+    path = teacher_pdf_path(root, key)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    with path.open("rb") as stream:
+        content = stream.read(size + 1)
+    if len(content) != size or not content.startswith(b"%PDF-"):
+        raise ValueError("Invalid teacher PDF file")
+    return content
+
+
+def remove_teacher_pdf(root: Path, key: str) -> None:
+    teacher_pdf_path(root, key).unlink(missing_ok=True)

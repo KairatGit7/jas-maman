@@ -1,4 +1,5 @@
 import logging
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -8,12 +9,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.portal_api import PortalError, make_portal_router
+from app.teacher_documents import MAX_DOCUMENT_BODY
 
 logger = logging.getLogger(__name__)
 
 
 def is_portal_api(path: str) -> bool:
-    return path.startswith(("/api/auth/", "/api/admin/users/", "/api/admin/statistics/")) or path in {
+    return path.startswith(("/api/auth/", "/api/admin/users/", "/api/admin/statistics/", "/api/specialist/")) or path in {
         "/api/admin/users", "/api/admin/statistics", "/api/admin/requests", "/api/service-requests",
     }
 
@@ -25,7 +27,52 @@ def error_response(error: PortalError):
     return JSONResponse({"error": body}, status_code=error.status, headers=error.headers)
 
 
+class TeacherBodyLimit:
+    """Limit these JSON requests before validation, including chunked uploads."""
+
+    paths = re.compile(r"/api/specialist/(?:lesson-pdfs|lesson-start-pdfs|plans(?:/[^/]+)?)/?")
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] not in {"POST", "PATCH"}
+                or not self.paths.fullmatch(scope["path"])):
+            return await self.app(scope, receive, send)
+
+        async def reject():
+            response = error_response(PortalError(413, "PAYLOAD_TOO_LARGE"))
+            await response(scope, receive, send)
+
+        for name, value in scope["headers"]:
+            if name == b"content-length" and value.isdigit():
+                if len(value) > 9 or int(value) > MAX_DOCUMENT_BODY:
+                    return await reject()
+
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > MAX_DOCUMENT_BODY:
+                return await reject()
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        async def receive_buffered():
+            nonlocal body
+            if body is None:
+                return await receive()
+            payload, body = bytes(body), None
+            return {"type": "http.request", "body": payload, "more_body": False}
+
+        await self.app(scope, receive_buffered, send)
+
+
 def mount_portal(app: FastAPI, site: Path, get_db):
+    app.add_middleware(TeacherBodyLimit)
     app.include_router(make_portal_router(get_db))
     app.mount("/assets", StaticFiles(directory=site / "assets"), name="portal-assets")
 

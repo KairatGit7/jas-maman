@@ -11,7 +11,6 @@ export default defineConfig(({ command, mode }) => {
     VITE_USE_MOCK_API !== 'false' && !VITE_API_BASE_URL && !API_PROXY_TARGET))
   return {
     plugins: [react(), tailwind()],
-    optimizeDeps: { include: ['docx'] },
     build: { license: true, assetsInlineLimit: 0 },
     define: {
       __JAS_DEMO__: JSON.stringify(demo),

@@ -66,19 +66,13 @@
 .stage-box { border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
 .stage-box legend { padding: 0 6px; color: var(--muted); font-weight: 600; }
 .stage-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 144px) 40px; align-items: end; gap: 8px; margin-bottom: 12px; }
-.lesson-tools { justify-content: flex-start; }
-.workspace-table-scroll { overflow-x: auto; }
-.workspace-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.workspace-table :is(td, th) { padding: 8px; border: 1px solid var(--line); vertical-align: top; text-align: start; overflow-wrap: anywhere; white-space: pre-wrap; }
-.workspace-table th { background: var(--subtle); }
-.lesson-paper { display: grid; gap: 14px; overflow-wrap: anywhere; }
-.lesson-paper header { text-align: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.lesson-paper header h2 { font-size: 24px; margin-block: 4px; }
-.lesson-paper h3 { font-size: 16px; margin-bottom: 4px; }
-.lesson-paper p { white-space: pre-wrap; }
-.lesson-paper .workspace-table { margin-top: 12px; }
-.print-meta > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; padding: 4px 0; }
-.print-meta dt { color: var(--muted); }
+.lesson-extra summary { cursor: pointer; font-weight: 600; }
+.lesson-extra[open] summary { margin-bottom: 12px; }
+.teacher-pdf-list, .teacher-pdf-row { min-width: 0; }
+.teacher-pdf-list .workspace-list { max-height: 36rem; overflow-y: auto; }
+.teacher-pdf-row .workspace-row-body { overflow-wrap: anywhere; }
+.teacher-pdf-actions { display: flex; align-items: center; gap: 4px; }
+.teacher-pdf-actions .icon-button { width: 36px; height: 36px; }
 .record-file, .profile-identity { display: flex; gap: 12px; align-items: center; overflow-wrap: anywhere; }
 .profile-photo { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 8px; background: var(--accent-soft); color: var(--accent); overflow: hidden; }
 .profile-photo img { width: 100%; height: 100%; object-fit: cover; }
@@ -103,19 +97,6 @@
   .quick-links { grid-template-columns: minmax(0, 1fr); }
   .quick-links a { min-height: 48px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .workspace-table { min-width: 560px; }
+  .teacher-pdf-actions { flex-wrap: wrap; }
   .workspace-row .button { min-height: 36px; padding: 6px 8px; font-size: 13px; }
-}
-@media print {
-  @page { margin: 12mm; }
-  body:has(.lesson-paper) { color: #000; background: #fff; }
-  body:has(.lesson-paper) .skip-link,
-  .specialist-workspace:has(.lesson-paper) :is(.app-top, .workspace-nav, .workspace-heading, .lesson-tools, .lesson-saved, .notice) { display: none !important; }
-  .specialist-workspace:has(.lesson-paper) :is(.admin-body, .workspace-main, .workspace-stack, .lesson-columns) { display: block; padding: 0; margin: 0; }
-  .lesson-paper { display: block; color: #000; background: #fff; border: 0; padding: 0; }
-  .lesson-paper > * + * { margin-top: 12px; }
-  .lesson-paper .workspace-table { min-width: 0; table-layout: fixed; }
-  .lesson-paper .workspace-table-scroll { overflow: visible; }
-  .lesson-paper tr { break-inside: avoid; }
-  .lesson-paper th, .lesson-paper td { color: #000; border-color: #888; }
 }

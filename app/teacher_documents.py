@@ -1,0 +1,264 @@
+"""Private teacher documents and lesson drafts for the portal."""
+
+import logging
+from datetime import date as CalendarDate
+from pathlib import Path
+from threading import Lock
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth import now
+from app.models import TeacherLessonDraft, TeacherPdf, User
+from app.portal_api import PortalError, check_csrf, timestamp
+from app.storage import allocate_teacher_pdf_key, read_teacher_pdf, remove_teacher_pdf, write_teacher_pdf
+from app.teacher_pdf import render_teacher_pdf
+
+logger = logging.getLogger(__name__)
+MAX_DOCUMENT_BODY = 512 * 1024
+MAX_PDF_BYTES = 8 * 1024 * 1024
+RENDER_LOCK = Lock()
+DocumentKind = Literal["lesson", "start"]
+Language = Literal["kk", "ru"]
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
+Long = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+StageText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+def parse_date(value: str) -> CalendarDate:
+    if not isinstance(value, str):
+        raise ValueError("Expected an ISO calendar date")
+    result = CalendarDate.fromisoformat(value)
+    if result.isoformat() != value:
+        raise ValueError("Expected YYYY-MM-DD")
+    return result
+
+
+DocumentDate = Annotated[CalendarDate, BeforeValidator(parse_date, json_schema_input_type=str)]
+DraftDate = DocumentDate | Literal[""]
+
+
+class Form(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Stage(Form):
+    name: Short
+    minutes: Annotated[int, Field(strict=True, ge=1, le=480)]
+    teacher: StageText
+    learner: StageText
+    assessment: StageText
+    resources: StageText
+
+
+class LessonFields(Form):
+    organization: Short = ""
+    discipline: Short = ""
+    topic: Short
+    course: Short = ""
+    group: Short = ""
+    date: DraftDate = ""
+    lessonType: Short = ""
+    goals: Long = ""
+    outcomes: Long = ""
+    skills: Long = ""
+    resources: Long = ""
+    assessment: Long = ""
+    reflection: Long = ""
+    homework: Long = ""
+
+
+class DraftInput(Form):
+    fields: LessonFields
+    stages: Annotated[list[Stage], Field(max_length=30)]
+    template: Literal["tvet", "extended"] = "tvet"
+
+
+class LessonPdfInput(DraftInput):
+    language: Language
+
+
+class StartFields(Form):
+    group: Short
+    date: DocumentDate
+    topic: Short
+    organization: Short = ""
+    discipline: Short = ""
+    opening: Long = ""
+    resources: Long = ""
+    notes: Long = ""
+
+
+class StartPdfInput(Form):
+    fields: StartFields
+    language: Language
+
+
+def pdf_metadata(row: TeacherPdf) -> dict:
+    return {"id": row.id, "kind": row.kind, "title": row.title, "sizeBytes": row.size_bytes,
+            "createdAt": timestamp(row.created_at), "language": row.language}
+
+
+def draft_metadata(row: TeacherLessonDraft) -> dict:
+    return {**row.snapshot, "id": row.id, "updatedAt": timestamp(row.updated_at)}
+
+
+def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
+    Db = Annotated[Session, Depends(get_db)]
+
+    def teacher_only(user: Annotated[User, Depends(signed_in)]) -> User:
+        if user.role != "applicant":
+            raise PortalError(403, "FORBIDDEN")
+        return user
+
+    Teacher = Annotated[User, Depends(teacher_only)]
+
+    def storage(request: Request) -> Path:
+        return request.app.state.settings.upload_dir.resolve()
+
+    def find_pdf(db: Session, owner: User, identifier: UUID, kind: str, *, lock=False) -> TeacherPdf:
+        query = select(TeacherPdf).where(
+            TeacherPdf.id == str(identifier), TeacherPdf.owner_id == owner.id,
+            TeacherPdf.kind == kind, TeacherPdf.deleted_at.is_(None),
+        )
+        row = db.scalar(query.with_for_update() if lock else query)
+        if row is None:
+            raise PortalError(404, "NOT_FOUND")
+        return row
+
+    def list_owned(db: Session, owner: User, kind: str) -> list[dict]:
+        query = select(TeacherPdf).where(
+            TeacherPdf.owner_id == owner.id, TeacherPdf.kind == kind, TeacherPdf.deleted_at.is_(None),
+        ).order_by(TeacherPdf.created_at.desc(), TeacherPdf.id)
+        return [pdf_metadata(row) for row in db.scalars(query)]
+
+    def create_pdf(data: LessonPdfInput | StartPdfInput, request: Request, db: Session, owner: User,
+                   kind: DocumentKind) -> dict:
+        check_csrf(request, session_only=True)
+        snapshot = data.model_dump(mode="json", exclude={"language"})
+        fields = snapshot["fields"]
+        required = ["group", "date", "topic"]
+        if kind == "lesson":
+            required += ["organization", "discipline", "course", "lessonType", "goals", "outcomes", "resources"]
+        missing = {key: "required" for key in required if not fields[key]}
+        if kind == "lesson" and (not snapshot["stages"] or any(not stage["name"] for stage in snapshot["stages"])):
+            missing["stages"] = "required"
+        if missing:
+            raise PortalError(422, "VALIDATION_FAILED", missing)
+        teacher_name = owner.profile.full_name
+        snapshot["teacher"] = teacher_name
+        try:
+            with RENDER_LOCK:
+                content = render_teacher_pdf(kind, data.language, teacher_name, snapshot)
+        except Exception:
+            logger.exception("Teacher PDF rendering failed")
+            raise PortalError(500, "INTERNAL_ERROR") from None
+        if len(content) > MAX_PDF_BYTES:
+            raise PortalError(413, "PAYLOAD_TOO_LARGE")
+        key = allocate_teacher_pdf_key()
+        row = TeacherPdf(owner_id=owner.id, kind=kind, title=fields["topic"], storage_key=key,
+                         size_bytes=len(content), language=data.language, snapshot=snapshot, created_at=now())
+        db.add(row)
+        # Flush first so a rejected insert cannot leave a file behind.
+        db.flush()
+        try:
+            write_teacher_pdf(storage(request), key, content)
+        except OSError:
+            db.rollback()
+            logger.exception("Teacher PDF storage failed")
+            raise PortalError(500, "INTERNAL_ERROR") from None
+        # On ambiguous commit failure the file remains recoverable, including when MySQL did commit.
+        db.commit()
+        return pdf_metadata(row)
+
+    def download_pdf(identifier: UUID, request: Request, db: Session, owner: User, kind: str) -> Response:
+        row = find_pdf(db, owner, identifier, kind)
+        try:
+            content = read_teacher_pdf(storage(request), row.storage_key, row.size_bytes)
+        except (FileNotFoundError, ValueError):
+            raise PortalError(404, "NOT_FOUND") from None
+        except OSError:
+            logger.exception("Teacher PDF read failed")
+            raise PortalError(500, "INTERNAL_ERROR") from None
+        return Response(content, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{row.id}.pdf"'})
+
+    def delete_pdf(identifier: UUID, request: Request, db: Session, owner: User, kind: str) -> None:
+        check_csrf(request, session_only=True)
+        row = find_pdf(db, owner, identifier, kind, lock=True)
+        key = row.storage_key
+        row.deleted_at = now()
+        db.commit()
+        # A committed tombstone immediately closes access even if disk cleanup must be retried.
+        try:
+            remove_teacher_pdf(storage(request), key)
+        except (OSError, ValueError):
+            logger.exception("Teacher PDF requires deferred storage cleanup: %s", row.id)
+
+    @router.get("/specialist/lesson-pdfs")
+    def lesson_pdfs(db: Db, owner: Teacher):
+        return list_owned(db, owner, "lesson")
+
+    @router.post("/specialist/lesson-pdfs", status_code=201)
+    def make_lesson(data: LessonPdfInput, request: Request, db: Db, owner: Teacher):
+        return create_pdf(data, request, db, owner, "lesson")
+
+    @router.get("/specialist/lesson-pdfs/{identifier}/download")
+    def get_lesson(identifier: UUID, request: Request, db: Db, owner: Teacher):
+        return download_pdf(identifier, request, db, owner, "lesson")
+
+    @router.delete("/specialist/lesson-pdfs/{identifier}", status_code=204)
+    def remove_lesson(identifier: UUID, request: Request, db: Db, owner: Teacher):
+        delete_pdf(identifier, request, db, owner, "lesson")
+
+    @router.get("/specialist/lesson-start-pdfs")
+    def start_pdfs(db: Db, owner: Teacher):
+        return list_owned(db, owner, "start")
+
+    @router.post("/specialist/lesson-start-pdfs", status_code=201)
+    def make_start(data: StartPdfInput, request: Request, db: Db, owner: Teacher):
+        return create_pdf(data, request, db, owner, "start")
+
+    @router.get("/specialist/lesson-start-pdfs/{identifier}/download")
+    def get_start(identifier: UUID, request: Request, db: Db, owner: Teacher):
+        return download_pdf(identifier, request, db, owner, "start")
+
+    @router.delete("/specialist/lesson-start-pdfs/{identifier}", status_code=204)
+    def remove_start(identifier: UUID, request: Request, db: Db, owner: Teacher):
+        delete_pdf(identifier, request, db, owner, "start")
+
+    @router.get("/specialist/plans")
+    def drafts(db: Db, owner: Teacher):
+        query = select(TeacherLessonDraft).where(TeacherLessonDraft.owner_id == owner.id).order_by(
+            TeacherLessonDraft.updated_at.desc(), TeacherLessonDraft.id,
+        )
+        return [draft_metadata(row) for row in db.scalars(query)]
+
+    def draft_snapshot(data: DraftInput, request: Request) -> dict:
+        check_csrf(request, session_only=True)
+        if not data.fields.topic:
+            raise PortalError(422, "VALIDATION_FAILED", {"topic": "required"})
+        return data.model_dump(mode="json")
+
+    @router.post("/specialist/plans", status_code=201)
+    def create_draft(data: DraftInput, request: Request, db: Db, owner: Teacher):
+        row = TeacherLessonDraft(owner_id=owner.id, snapshot=draft_snapshot(data, request), updated_at=now())
+        db.add(row)
+        db.commit()
+        return draft_metadata(row)
+
+    @router.patch("/specialist/plans/{identifier}")
+    def edit_draft(identifier: UUID, data: DraftInput, request: Request, db: Db, owner: Teacher):
+        snapshot = draft_snapshot(data, request)
+        row = db.scalar(select(TeacherLessonDraft).where(
+            TeacherLessonDraft.id == str(identifier), TeacherLessonDraft.owner_id == owner.id,
+        ).with_for_update())
+        if row is None:
+            raise PortalError(404, "NOT_FOUND")
+        row.snapshot, row.updated_at = snapshot, now()
+        db.commit()
+        return draft_metadata(row)

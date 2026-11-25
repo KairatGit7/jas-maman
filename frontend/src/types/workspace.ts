@@ -25,7 +25,6 @@ export interface LessonFields {
   organization: string
   discipline: string
   topic: string
-  teacher: string
   course: string
   group: string
   date: string
@@ -44,6 +43,26 @@ export interface LessonDraft {
   template: 'tvet' | 'extended'
 }
 export interface LessonPlan extends LessonDraft { id: string; updatedAt: string }
+
+export type TeacherPdfKind = 'lesson' | 'start'
+export interface TeacherPdf {
+  id: string
+  kind: TeacherPdfKind
+  title: string
+  sizeBytes: number
+  createdAt: string
+  language: 'kk' | 'ru'
+}
+export interface LessonStartFields {
+  organization: string
+  discipline: string
+  group: string
+  date: string
+  topic: string
+  opening: string
+  resources: string
+  notes: string
+}
 
 export const developmentKinds = ['portfolio', 'courses', 'certificates', 'attestation', 'publications', 'achievements'] as const
 export type DevelopmentKind = typeof developmentKinds[number]

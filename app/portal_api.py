@@ -366,4 +366,7 @@ def make_portal_router(get_db):
         db.commit()
         return {"id": row.public_id}
 
+    from app.teacher_documents import register_teacher_documents
+
+    register_teacher_documents(router, get_db, signed_in)
     return router

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -172,3 +172,39 @@ class ServiceRequest(Timestamped, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_service_requests_user"))
     kind: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), server_default="open")
+
+
+class TeacherPdf(Base):
+    __tablename__ = "teacher_pdfs"
+    __table_args__ = (
+        Index("ix_teacher_pdfs_owner_kind_date", "owner_id", "kind", "deleted_at", "created_at", "id"),
+        UniqueConstraint("storage_key", name="uq_teacher_pdf_storage"),
+        CheckConstraint("kind IN ('lesson', 'start')", name="ck_teacher_pdf_kind"),
+        CheckConstraint("language IN ('kk', 'ru')", name="ck_teacher_pdf_language"),
+        CheckConstraint("size_bytes > 0 AND size_bytes <= 8388608", name="ck_teacher_pdf_size"),
+        MYSQL,
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_teacher_pdfs_owner"))
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(160))
+    storage_key: Mapped[str] = mapped_column(String(44))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    language: Mapped[str] = mapped_column(String(2))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=text("CURRENT_TIMESTAMP"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class TeacherLessonDraft(Base):
+    __tablename__ = "teacher_lesson_drafts"
+    __table_args__ = (
+        Index("ix_teacher_lesson_drafts_owner_updated", "owner_id", "updated_at", "id"),
+        MYSQL,
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_teacher_drafts_owner"))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=text("CURRENT_TIMESTAMP"))

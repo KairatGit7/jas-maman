@@ -120,6 +120,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert values["totalRequests"] >= 1
             assert len(values["points"]) == 7 and values["points"][-1]["count"] >= 1
             assert admin.request.get(origin + "/api/admin/statistics/top-users").status == 200
+            assert admin.request.get(origin + "/api/specialist/lesson-pdfs").status == 403
             listing = admin.request.get(origin + f"/api/admin/users?q={username}&sort=activity").json()
             assert [item["id"] for item in listing["items"]] == [user["id"]]
             assert "email" not in listing["items"][0] and listing["items"][0]["requestCount"] == 1
