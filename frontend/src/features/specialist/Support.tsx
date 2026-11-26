@@ -6,6 +6,7 @@ import { useText } from '../../i18n/preferences'
 import { workspaceService } from '../../services/workspace'
 import type { RequestKind } from '../../types/api'
 import type { RequestSection } from '../../types/workspace'
+import { AssistantForm } from './Assistant'
 import { supportKinds, supportMaterials } from './catalog'
 import { downloadBlob } from './files'
 import { BookmarkButton, SearchBox, useSavedItems } from './Library'
@@ -46,7 +47,10 @@ export function SupportPage() {
         </li>)}</ul>
         {!materials.length && <p className="empty">{t('emptyResults')}</p>}
       </section>
-      <RequestForm />
+      <div className="workspace-stack">
+        <AssistantForm />
+        <RequestForm />
+      </div>
     </div>
     {selected && <Dialog title={selected.title[lang]} close={() => open()} drawer>
       <p className="muted">{selected.summary[lang]}</p>

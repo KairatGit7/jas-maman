@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -172,6 +172,23 @@ class ServiceRequest(Timestamped, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_service_requests_user"))
     kind: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), server_default="open")
+    section: Mapped[str | None] = mapped_column(String(16))
+    message: Mapped[str | None] = mapped_column(String(2000))
+
+
+class SavedResource(Base):
+    __tablename__ = "saved_resources"
+    __table_args__ = (
+        Index("ix_saved_resources_owner_state_date", "owner_id", "is_saved", "saved_at"),
+        CheckConstraint("kind IN ('document', 'material')", name="ck_saved_resources_kind"),
+        MYSQL,
+    )
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_saved_resources_owner"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    resource_id: Mapped[str] = mapped_column(String(80, collation="utf8mb4_bin"), primary_key=True)
+    is_saved: Mapped[bool] = mapped_column(Boolean)
+    saved_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class TeacherPdf(Base):

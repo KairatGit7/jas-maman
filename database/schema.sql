@@ -103,6 +103,8 @@ CREATE TABLE service_requests (
 	kind VARCHAR(16) NOT NULL, 
 	status VARCHAR(16) NOT NULL DEFAULT 'open', 
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, 
+	section VARCHAR(16),
+	message VARCHAR(2000),
 	PRIMARY KEY (id), 
 	CONSTRAINT ck_service_requests_kind CHECK (kind IN ('consultation', 'materials', 'planning')), 
 	CONSTRAINT ck_service_requests_status CHECK (status IN ('open', 'closed')), 
@@ -113,6 +115,18 @@ CREATE TABLE service_requests (
 CREATE INDEX ix_service_requests_created_id ON service_requests (created_at, id);
 
 CREATE INDEX ix_service_requests_user_created_id ON service_requests (user_id, created_at, id);
+
+CREATE TABLE saved_resources (
+    owner_id BIGINT NOT NULL,
+    kind VARCHAR(8) NOT NULL,
+    resource_id VARCHAR(80) COLLATE utf8mb4_bin NOT NULL,
+    is_saved BOOL NOT NULL,
+    saved_at DATETIME NOT NULL,
+    PRIMARY KEY (owner_id, kind, resource_id),
+    CONSTRAINT fk_saved_resources_owner FOREIGN KEY (owner_id) REFERENCES users (id),
+    CONSTRAINT ck_saved_resources_kind CHECK (kind IN ('document', 'material')),
+    INDEX ix_saved_resources_owner_state_date (owner_id, is_saved, saved_at)
+) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE user_profiles (
 	user_id BIGINT NOT NULL, 

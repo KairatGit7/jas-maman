@@ -27,10 +27,10 @@ def error_response(error: PortalError):
     return JSONResponse({"error": body}, status_code=error.status, headers=error.headers)
 
 
-class TeacherBodyLimit:
-    """Limit these JSON requests before validation, including chunked uploads."""
+class PortalBodyLimit:
+    """Limit portal JSON bodies before validation, including chunked requests."""
 
-    paths = re.compile(r"/api/specialist/(?:lesson-pdfs|lesson-start-pdfs|plans(?:/[^/]+)?)/?")
+    paths = re.compile(r"/api/specialist/(?:assistant/replies|requests|lesson-pdfs|lesson-start-pdfs|plans(?:/[^/]+)?)/?")
 
     def __init__(self, app):
         self.app = app
@@ -72,7 +72,7 @@ class TeacherBodyLimit:
 
 
 def mount_portal(app: FastAPI, site: Path, get_db):
-    app.add_middleware(TeacherBodyLimit)
+    app.add_middleware(PortalBodyLimit)
     app.include_router(make_portal_router(get_db))
     app.mount("/assets", StaticFiles(directory=site / "assets"), name="portal-assets")
 

@@ -9,10 +9,11 @@ from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints
-from sqlalchemy import func, literal_column, or_, select
+from sqlalchemy import case, func, literal_column, or_, select, update
+from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,8 @@ from app.auth import (
     cookie_name, current_user, digest, dummy_hash, hasher, now,
     password_matches, session_token, set_session,
 )
-from app.models import AuditLog, LoginSession, ServiceRequest, User, UserProfile
+from app.gemini import GeminiError, answer_question
+from app.models import AuditLog, LoginSession, SavedResource, ServiceRequest, User, UserProfile
 from app.schemas import Password
 
 CSRF_HEADER = "X-CSRF-Token"
@@ -30,6 +32,8 @@ ZONE = timezone(timedelta(hours=5))
 Period = Literal["day", "week", "month"]
 Page = Annotated[int, Query(ge=1, le=1_000_000)]
 Limit = Annotated[int, Query(ge=1, le=100)]
+ResourceKind = Literal["document", "material"]
+ResourceId = Annotated[str, Path(pattern=r"^[a-z0-9-]{1,80}$")]
 
 
 class PortalError(Exception):
@@ -60,8 +64,18 @@ class ChangeStatus(Input):
     status: Literal["active", "blocked"]
 
 
+class AssistantQuestion(Input):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    language: Literal["kk", "ru"]
+
+
 class NewServiceRequest(Input):
     kind: Literal["consultation", "materials", "planning"]
+
+
+class NewWorkspaceRequest(NewServiceRequest):
+    section: Literal["support", "documents", "lesson", "development"]
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=2000)]
 
 
 class AuthLimits:
@@ -170,6 +184,18 @@ def specialist_detail(db, user):
     }
 
 
+def service_request_payload(row, public_id):
+    payload = {
+        "id": row.public_id, "userId": public_id, "kind": row.kind,
+        "status": row.status, "createdAt": timestamp(row.created_at),
+    }
+    if row.section is not None:
+        payload["section"] = row.section
+    if row.message is not None:
+        payload["message"] = row.message
+    return payload
+
+
 def list_service_requests(db, page, limit, user=None):
     query = select(ServiceRequest, User.public_id).join(User, User.id == ServiceRequest.user_id)
     counter = select(func.count()).select_from(ServiceRequest)
@@ -178,10 +204,7 @@ def list_service_requests(db, page, limit, user=None):
         counter = counter.where(ServiceRequest.user_id == user.id)
     rows = db.execute(query.order_by(ServiceRequest.created_at.desc(), ServiceRequest.id.desc())
                       .offset((page - 1) * limit).limit(limit))
-    items = [{
-        "id": row.public_id, "userId": public_id, "kind": row.kind,
-        "status": row.status, "createdAt": timestamp(row.created_at),
-    } for row, public_id in rows]
+    items = [service_request_payload(row, public_id) for row, public_id in rows]
     return page_data(items, db.scalar(counter), page, limit)
 
 
@@ -204,6 +227,66 @@ def make_portal_router(get_db):
         return user
 
     Admin = Annotated[User, Depends(admin)]
+
+    def specialist_member(user: Member):
+        if user.role != "applicant":
+            raise PortalError(403, "FORBIDDEN")
+        return user
+
+    Specialist = Annotated[User, Depends(specialist_member)]
+
+    @router.get("/specialist/saved")
+    def saved_resources(db: Db, user: Specialist):
+        resources = db.scalars(select(SavedResource).where(
+            SavedResource.owner_id == user.id, SavedResource.is_saved.is_(True),
+        ).order_by(SavedResource.saved_at.desc(), SavedResource.kind, SavedResource.resource_id))
+        return [{"id": item.resource_id, "kind": item.kind, "savedAt": timestamp(item.saved_at)} for item in resources]
+
+    @router.put("/specialist/saved/{kind}/{identifier}", status_code=204)
+    def save_resource(kind: ResourceKind, identifier: ResourceId, request: Request, db: Db, user: Specialist):
+        check_csrf(request, session_only=True)
+        saved_at = now()
+        statement = insert(SavedResource).values(
+            owner_id=user.id, kind=kind, resource_id=identifier, is_saved=True, saved_at=saved_at,
+        )
+        db.execute(statement.on_duplicate_key_update([
+            ("saved_at", case((SavedResource.is_saved.is_(False), saved_at), else_=SavedResource.saved_at)),
+            ("is_saved", True),
+        ]))
+        db.commit()
+
+    @router.delete("/specialist/saved/{kind}/{identifier}", status_code=204)
+    def remove_saved_resource(kind: ResourceKind, identifier: ResourceId, request: Request, db: Db, user: Specialist):
+        check_csrf(request, session_only=True)
+        db.execute(update(SavedResource).where(
+            SavedResource.owner_id == user.id, SavedResource.kind == kind, SavedResource.resource_id == identifier,
+        ).values(is_saved=False))
+        db.commit()
+
+    @router.get("/specialist/requests")
+    def specialist_requests(db: Db, user: Specialist, page: Page = 1, limit: Limit = 10):
+        return list_service_requests(db, page, limit, user)
+
+    @router.post("/specialist/requests", status_code=201)
+    def create_specialist_request(data: NewWorkspaceRequest, request: Request, db: Db, user: Specialist):
+        check_csrf(request, session_only=True)
+        row = create_service_request(db, user, **data.model_dump())
+        return service_request_payload(row, user.public_id)
+
+    @router.post("/specialist/assistant/replies")
+    def ask_assistant(data: AssistantQuestion, request: Request, user: Specialist):
+        check_csrf(request, session_only=True)
+        settings = request.app.state.settings
+        key = settings.gemini_api_key.get_secret_value().strip()
+        if not key:
+            raise PortalError(503, "AI_NOT_CONFIGURED")
+        limits.check("assistant", request.client.host if request.client else "", str(user.id))
+        try:
+            answer = answer_question(key, settings.gemini_model, data.question, data.language)
+        except GeminiError as error:
+            status = {"RATE_LIMITED": 429, "AI_NO_ANSWER": 422}.get(error.code, 502)
+            raise PortalError(status, error.code) from None
+        return {"answer": answer}
 
     @router.get("/auth/me")
     def me(request: Request, response: Response, db: Db):
@@ -357,14 +440,18 @@ def make_portal_router(get_db):
     @router.post("/service-requests", status_code=201)
     def service_request(data: NewServiceRequest, request: Request, db: Db, user: Member):
         check_csrf(request, session_only=True)
+        row = create_service_request(db, user, kind=data.kind)
+        return {"id": row.public_id}
+
+    def create_service_request(db, user, **fields):
         user = db.get(User, user.id, with_for_update=True, populate_existing=True)
         if user.role != "applicant" or user.status != "active":
             raise PortalError(403, "FORBIDDEN")
-        row = ServiceRequest(user_id=user.id, kind=data.kind)
+        row = ServiceRequest(user_id=user.id, **fields)
         user.last_active_at = now()
         db.add(row)
         db.commit()
-        return {"id": row.public_id}
+        return row
 
     from app.teacher_documents import register_teacher_documents
 

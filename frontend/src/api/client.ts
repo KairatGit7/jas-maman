@@ -8,6 +8,7 @@ export interface ApiRequest {
   response?: 'blob'
   legacyCabinet?: boolean
   query?: Record<string, string | number>
+  timeoutMs?: number
   signal?: AbortSignal
 }
 
@@ -21,7 +22,7 @@ export const onSessionExpired = (handler: EventListener) => {
   return () => expired.removeEventListener('expired', handler)
 }
 
-async function http<T>({ path, method = 'GET', body, query, signal, response: format, legacyCabinet }: ApiRequest): Promise<T> {
+async function http<T>({ path, method = 'GET', body, query, signal, timeoutMs = 12000, response: format, legacyCabinet }: ApiRequest): Promise<T> {
   const url = new URL(base + path, window.location.origin)
   if (url.username || url.password || (url.protocol !== 'https:' && !(url.protocol === 'http:' && (import.meta.env.DEV || url.origin === window.location.origin)))) {
     throw new ApiError(0)
@@ -32,7 +33,7 @@ async function http<T>({ path, method = 'GET', body, query, signal, response: fo
   if (requestBody && typeof requestBody === 'string') headers.set('Content-Type', 'application/json')
   if (legacyCabinet) headers.set('X-Zhas-Request', '1')
   if (method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken)
-  const timeout = AbortSignal.timeout(12000)
+  const timeout = AbortSignal.timeout(timeoutMs)
   const response = await fetch(url, {
     method, headers, body: requestBody,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,

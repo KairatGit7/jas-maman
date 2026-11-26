@@ -30,7 +30,9 @@ export function SpecialistPage() {
   const { t } = useText()
   const { state } = useLocation()
   const [params] = useSearchParams()
-  const selected = workspaceSections.find(section => section === params.get('section')) ?? 'home'
+  const requestedSection = params.get('section')
+  const selected = workspaceSections.find(section => section === requestedSection) ??
+    (requestedSection === 'assistant' ? 'support' : 'home')
   const { Page } = sections[selected]
   const [collapsed, setCollapsed] = useState(() => window.matchMedia('(max-width: 700px)').matches)
   const main = useRef<HTMLElement>(null)
