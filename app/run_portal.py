@@ -19,6 +19,9 @@ from app.config import Settings
 from app.db import make_engine
 
 
+MYSQL_DISTRIBUTION = "mysql-8.4.13-winx64"
+
+
 def port_is_open(host, port):
     try:
         with socket.create_connection((host, port), timeout=.5):
@@ -34,7 +37,7 @@ def start_managed_mysql(settings: Settings):
     if os.name != "nt" or settings.db_host not in {"127.0.0.1", "localhost"}:
         raise RuntimeError("LOCAL_MYSQL_HOME is only for a managed Windows loopback instance")
     config = home / "my.ini"
-    executable = home / "mysql-8.4.13-winx64" / "bin" / "mysqld.exe"
+    executable = home / MYSQL_DISTRIBUTION / "bin" / "mysqld.exe"
     if not config.is_file() or not executable.is_file() or not (home / "data" / "mysql").is_dir():
         raise RuntimeError("The local MySQL runtime is not initialized. See README.md.")
     process = subprocess.Popen(
