@@ -1,25 +1,24 @@
 import { Download, FileText, Trash2 } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { workspaceService } from '../../services/workspace'
-import type { TeacherPdf, TeacherPdfKind } from '../../types/workspace'
+import type { TeacherPdf } from '../../types/workspace'
 import { downloadBlob } from './files'
 import { ActionFeedback, ResourceFeedback, useWorkspaceAction } from './shared'
 
-export function useTeacherPdfs(kind: TeacherPdfKind) {
-  const load = useCallback((signal: AbortSignal) => workspaceService.teacherPdfs(kind, signal), [kind])
-  return useResource(load)
+export function useTeacherPdfs() {
+  return useResource(workspaceService.teacherPdfs)
 }
 
-export function TeacherPdfList({ kind, files }: { kind: TeacherPdfKind; files: ReturnType<typeof useTeacherPdfs> }) {
+export function TeacherPdfList({ files }: { files: ReturnType<typeof useTeacherPdfs> }) {
   const { t, date, number } = useText()
   const action = useWorkspaceAction()
   const [pendingDelete, setPendingDelete] = useState<TeacherPdf>()
 
   async function remove(item: TeacherPdf) {
-    const result = await action.act(() => workspaceService.removeTeacherPdf(kind, item.id), 'pdfDeleted')
+    const result = await action.act(() => workspaceService.removeTeacherPdf(item.id), 'pdfDeleted')
     if (result) {
       setPendingDelete(undefined)
       files.refresh()
@@ -43,7 +42,7 @@ export function TeacherPdfList({ kind, files }: { kind: TeacherPdfKind; files: R
         <div className="teacher-pdf-actions">
           <button type="button" className="icon-button" title={t('downloadPdf')} aria-label={t('downloadPdf')}
             disabled={action.busy} onClick={() => void action.act(async () => {
-              const content = await workspaceService.getTeacherPdf(kind, item.id)
+              const content = await workspaceService.getTeacherPdf(item.id)
               downloadBlob(content, item.title.slice(0, 120) + '.pdf')
             })}><Download /></button>
           <button type="button" className="icon-button danger-outline" title={t('deletePdf')} aria-label={t('deletePdf')}

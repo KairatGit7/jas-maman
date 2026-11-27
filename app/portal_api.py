@@ -235,6 +235,10 @@ def make_portal_router(get_db):
 
     Specialist = Annotated[User, Depends(specialist_member)]
 
+    from app.development import mount_development
+
+    mount_development(router, Db, Specialist)
+
     @router.get("/specialist/saved")
     def saved_resources(db: Db, user: Specialist):
         resources = db.scalars(select(SavedResource).where(

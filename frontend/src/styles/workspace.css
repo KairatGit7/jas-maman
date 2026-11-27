@@ -114,3 +114,10 @@
   .teacher-pdf-actions { flex-wrap: wrap; }
   .workspace-row .button { min-height: 36px; padding: 6px 8px; font-size: 13px; }
 }
+
+.regulatory-table-wrap { overflow-x: auto; }
+.regulatory-table { border-collapse: collapse; width: 100%; min-width: 560px; }
+.regulatory-table :is(th, td) { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.regulatory-table thead th { background: var(--subtle); color: var(--muted); font-size: .875rem; }
+.regulatory-table td time { white-space: nowrap; }
+.regulatory-table .row-title { text-align: left; }

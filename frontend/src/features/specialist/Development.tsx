@@ -10,7 +10,7 @@ import { ActionFeedback, PageHeading, ResourceFeedback, SectionTabs, useWorkspac
 
 export function DevelopmentPage() {
   const { t, date } = useText()
-  const [kind, setKind] = useState<DevelopmentKind>('portfolio')
+  const [kind, setKind] = useState<DevelopmentKind>('courses')
   const [editor, setEditor] = useState<DevelopmentRecord | 'new'>()
   const list = useResource(workspaceService.development)
   const action = useWorkspaceAction()

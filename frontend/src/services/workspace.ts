@@ -1,7 +1,7 @@
 import { api, isDemo } from '../api/client'
 import { ApiError } from '../api/errors'
 import type { Page, SessionUser } from '../types/api'
-import type { DevelopmentInput, DevelopmentRecord, LessonDraft, LessonPlan, LessonStartFields, TeacherPdf, TeacherPdfKind, NewRequest, ProfileFields, RegulatoryDocument, ResourceKind, SavedItem, WorkspaceProfile, WorkspaceRequest } from '../types/workspace'
+import type { DevelopmentInput, DevelopmentRecord, LessonDraft, LessonPlan, TeacherPdf, NewRequest, ProfileFields, RegulatoryDocument, ResourceKind, SavedItem, WorkspaceProfile, WorkspaceRequest } from '../types/workspace'
 
 const prefix = '/api/specialist'
 const recordPath = (collection: 'plans' | 'development', id: string) => `${prefix}/${collection}/${encodeURIComponent(id)}` as const
@@ -18,7 +18,7 @@ async function feature<T>(request: Parameters<typeof api>[0]): Promise<T> {
   }
 }
 
-const pdfPath = (kind: TeacherPdfKind) => kind === 'lesson' ? `${prefix}/lesson-pdfs` as const : `${prefix}/lesson-start-pdfs` as const
+const pdfPath = `${prefix}/lesson-pdfs` as const
 
 function pdfApi<T>(request: Parameters<typeof api>[0]) {
   if (isDemo) return Promise.reject(new ApiError(501, 'FEATURE_NOT_READY'))
@@ -42,15 +42,13 @@ export const workspaceService = {
   savePlan: (draft: LessonDraft, id?: string) => feature<LessonPlan>({
     path: id ? recordPath('plans', id) : `${prefix}/plans`, method: id ? 'PATCH' : 'POST', body: draft,
   }),
-  teacherPdfs: (kind: TeacherPdfKind, signal?: AbortSignal) => pdfApi<TeacherPdf[]>({ path: pdfPath(kind), signal }),
+  teacherPdfs: (signal?: AbortSignal) => pdfApi<TeacherPdf[]>({ path: pdfPath, signal }),
   createLessonPdf: (draft: LessonDraft, language: 'kk' | 'ru') =>
-    pdfApi<TeacherPdf>({ path: pdfPath('lesson'), method: 'POST', body: { ...draft, language } }),
-  createLessonStartPdf: (fields: LessonStartFields, language: 'kk' | 'ru') =>
-    pdfApi<TeacherPdf>({ path: pdfPath('start'), method: 'POST', body: { fields, language } }),
-  getTeacherPdf: (kind: TeacherPdfKind, id: string) =>
-    pdfApi<Blob>({ path: `${pdfPath(kind)}/${encodeURIComponent(id)}/download`, response: 'blob' }),
-  removeTeacherPdf: (kind: TeacherPdfKind, id: string) =>
-    pdfApi<void>({ path: `${pdfPath(kind)}/${encodeURIComponent(id)}`, method: 'DELETE' }),
+    pdfApi<TeacherPdf>({ path: pdfPath, method: 'POST', body: { ...draft, language } }),
+  getTeacherPdf: (id: string) =>
+    pdfApi<Blob>({ path: `${pdfPath}/${encodeURIComponent(id)}/download`, response: 'blob' }),
+  removeTeacherPdf: (id: string) =>
+    pdfApi<void>({ path: `${pdfPath}/${encodeURIComponent(id)}`, method: 'DELETE' }),
   history: (page: number, signal?: AbortSignal) => feature<Page<WorkspaceRequest>>({
     path: `${prefix}/requests`, query: { page, limit: 10 }, signal,
   }),

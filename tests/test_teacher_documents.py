@@ -199,7 +199,6 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
         port = probe.getsockname()[1]
     origin = f"http://127.0.0.1:{port}"
     lesson_title = "Қазақша сабақ жоспары"
-    start_title = "Начало занятия Ә"
     errors = []
 
     def browser_login(page, username):
@@ -255,23 +254,9 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             words = read_text(Path(download.value.path()).read_bytes())[0]
             assert NAME in words and "25.11.2026" in words
 
-            first.get_by_role("link", name="Сабақ бастау парағы").click()
-            expect(listing.get_by_text(lesson_title, exact=True)).to_have_count(0)
-            first.get_by_role("button", name="Русский").click()
-            expect(first.get_by_role("heading", name="Лист начала занятия")).to_be_visible()
-            expect(first.get_by_label("ФИО преподавателя")).to_have_value(NAME)
-            for label, value in {"Группа": "Т-21", "Дата": "25.11.2026", "Тема занятия": start_title}.items():
-                first.get_by_label(label, exact=True).fill(value)
-            first.route(origin + STARTS, lambda route: route.abort() if route.request.method == "POST" else route.continue_())
-            first.get_by_role("button", name="Создать PDF").click()
-            expect(first.get_by_text("Не удалось связаться с сервером. Повторите попытку.")).to_be_visible()
-            expect(listing.get_by_text(start_title)).to_have_count(0)
-            first.unroute(origin + STARTS)
-            first.get_by_role("button", name="Создать PDF").click()
-            expect(listing.get_by_text(start_title)).to_be_visible()
-            first.get_by_role("button", name="Выйти", exact=True).click()
-            first.wait_for_url(origin + "/")
-            assert first.request.get(origin + STARTS).status == 401
+            expect(first.locator('nav a[href*="lesson-start"]')).to_have_count(0)
+            first.goto(origin + "/dashboard?section=lesson-start")
+            expect(first.locator(".teacher-document-form")).to_have_count(0)
             first.close()
 
         with running_portal(origin, port, settings, tmp_path):
@@ -280,21 +265,19 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             mobile.add_init_script("localStorage.setItem('jas-maman:theme', 'dark')")
             mobile.on("pageerror", lambda error: errors.append(str(error)))
             browser_login(mobile, username)
-            mobile.goto(origin + "/dashboard?section=lesson-start")
+            mobile.goto(origin + "/dashboard?section=lesson")
             listing = mobile.locator(".teacher-pdf-list")
-            expect(listing.get_by_text(start_title)).to_be_visible()
+            expect(listing.get_by_text(lesson_title)).to_be_visible()
             expect(mobile.get_by_label("Оқытушының аты-жөні", exact=True)).to_have_value(NAME)
             assert listing.bounding_box()["y"] > mobile.locator(".teacher-document-form").bounding_box()["y"]
             assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
             expect(mobile.locator("html")).to_have_css("color-scheme", "light")
-            expect(mobile.get_by_role("heading", name="Сабақ бастау парағы")).to_be_visible()
             with mobile.expect_download() as download:
                 listing.get_by_role("button", name="PDF жүктеп алу").click()
-            assert "Лист начала занятия" in read_text(Path(download.value.path()).read_bytes())[0]
+            assert NAME in read_text(Path(download.value.path()).read_bytes())[0]
             listing.get_by_role("button", name="PDF құжатын жою").click()
             mobile.get_by_role("dialog").get_by_role("button", name="Жою", exact=True).click()
-            expect(listing.get_by_text(start_title)).to_have_count(0)
-            assert mobile.request.get(origin + STARTS).json() == []
-            assert mobile.request.get(origin + LESSONS).json()[0]["title"] == lesson_title
+            expect(listing.get_by_text(lesson_title)).to_have_count(0)
+            assert mobile.request.get(origin + LESSONS).json() == []
         browser.close()
     assert not errors, errors

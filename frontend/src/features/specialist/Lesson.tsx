@@ -28,7 +28,7 @@ export function LessonPage() {
   const [params, setParams] = useSearchParams()
   const planParameter = params.get('plan')
   const plans = useResource(workspaceService.plans)
-  const files = useTeacherPdfs('lesson')
+  const files = useTeacherPdfs()
   const [draft, setDraft] = useState(newLesson)
   const [dirty, setDirty] = useState(false)
   const loaded = useRef<string | null>(null)
@@ -155,7 +155,7 @@ export function LessonPage() {
         </fieldset>
       </form>
       <div className="workspace-stack">
-        <TeacherPdfList kind="lesson" files={files} />
+        <TeacherPdfList files={files} />
         <section className="panel workspace-panel workspace-form">
           <div className="workspace-section-heading"><h2>{t('lessonDrafts')}</h2></div>
           <ResourceFeedback resource={plans} />

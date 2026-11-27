@@ -32,13 +32,17 @@ class PortalBodyLimit:
 
     paths = re.compile(r"/api/specialist/(?:assistant/replies|requests|lesson-pdfs|lesson-start-pdfs|plans(?:/[^/]+)?)/?")
 
+    uploads = re.compile(r"/api/specialist/development(?:/[^/]+)?/?")
+
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
         if (scope["type"] != "http" or scope["method"] not in {"POST", "PATCH"}
-                or not self.paths.fullmatch(scope["path"])):
+                or not (self.paths.fullmatch(scope["path"]) or self.uploads.fullmatch(scope["path"]))):
             return await self.app(scope, receive, send)
+
+        limit = 11 * 1024 * 1024 if self.uploads.fullmatch(scope["path"]) else MAX_DOCUMENT_BODY
 
         async def reject():
             response = error_response(PortalError(413, "PAYLOAD_TOO_LARGE"))
@@ -46,7 +50,7 @@ class PortalBodyLimit:
 
         for name, value in scope["headers"]:
             if name == b"content-length" and value.isdigit():
-                if len(value) > 9 or int(value) > MAX_DOCUMENT_BODY:
+                if len(value) > 9 or int(value) > limit:
                     return await reject()
 
         body = bytearray()
@@ -55,7 +59,7 @@ class PortalBodyLimit:
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
-            if len(body) + len(chunk) > MAX_DOCUMENT_BODY:
+            if len(body) + len(chunk) > limit:
                 return await reject()
             body.extend(chunk)
             if not message.get("more_body", False):

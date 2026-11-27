@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpRight, Bookmark, FileText, LibraryBig, Search } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpRight, Bookmark, FileText, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Dialog } from '../../components/Dialog'
@@ -42,7 +42,8 @@ export function DocumentLibrary() {
   const catalog = useResource(workspaceService.documents)
   const collection = useSavedItems()
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<'all' | 'order' | 'law' | 'featured'>('all')
+  const [category, setCategory] = useState<'all' | RegulatoryDocument['kind'] | 'featured'>('all')
+  const [year, setYear] = useState('')
   const [params, setParams] = useSearchParams()
   const documents = mergeDocuments(catalog.data)
   const featured = documents.filter(item => item.kind === 'order' && item.featuredSlot !== undefined)
@@ -52,62 +53,87 @@ export function DocumentLibrary() {
     setParams(id ? { section: 'documents', item: id } : { section: 'documents' }, { replace: true })
   }
   const [onlySaved, setOnlySaved] = useState(false)
-  const needle = query.trim().toLocaleLowerCase().replace(/^№\s*/, '')
-  const matches = (category === 'featured' ? featured : documents).filter(item =>
-    (category === 'all' || category === 'featured' || item.kind === category) && (!onlySaved || collection.contains('document', item.id)) &&
-    [item.number, item.title[lang], item.summary[lang]].some(text => text.toLocaleLowerCase().includes(needle)))
+  const years = [...new Set(documents.map(item => item.adoptedAt.slice(0, 4)))].sort().reverse()
+  const needle = query.trim().toLocaleLowerCase()
+  const numberQuery = needle.startsWith('№') ? needle.slice(1).trim() : undefined
+  const matches = (category === 'featured' ? featured : documents).filter(item => {
+    if (category !== 'all' && category !== 'featured' && item.kind !== category) return false
+    if (year && !item.adoptedAt.startsWith(year)) return false
+    if (onlySaved && !collection.contains('document', item.id)) return false
+    if (numberQuery) return item.number.toLocaleLowerCase().split(' / ').some(n => n.startsWith(numberQuery))
+    return [item.number, ...Object.values(item.title), ...Object.values(item.summary), item.adoptedAt]
+      .some(text => text.toLocaleLowerCase().includes(needle))
+  })
 
   return <div className="workspace-stack">
     <PageHeading title="regulations" detail="regIntro" />
     <section className="panel workspace-panel">
       <div className="workspace-tools">
         <SearchBox label={t('regSearch')} value={query} onChange={setQuery} />
+        <label>{t('adoptionYear')} <select value={year} onChange={event => setYear(event.target.value)}>
+          <option value="">{t('allYears')}</option>
+          {years.map(value => <option key={value}>{value}</option>)}
+        </select></label>
         <label className="check-field"><input type="checkbox" checked={onlySaved} onChange={event => setOnlySaved(event.target.checked)} />{t('onlySaved')}</label>
       </div>
       <SectionTabs label="regulations" active={category} onChange={setCategory} items={[
-        { value: 'all', label: 'all' }, { value: 'order', label: 'order' }, { value: 'law', label: 'law' }, { value: 'featured', label: 'curatedOrders' },
+        { value: 'all', label: 'all' }, { value: 'order', label: 'order' }, { value: 'law', label: 'law' }, { value: 'resolution', label: 'resolution' }, { value: 'constitution', label: 'constitution' },
+        ...(featured.length ? [{ value: 'featured', label: 'curatedOrders' } as const] : []),
       ]} />
       {catalog.error ? <Notice>{t('regCatalogUnavailable')}</Notice> : null}
       {collection.saved.error ? <ResourceFeedback resource={collection.saved} /> : null}
       <ActionFeedback action={collection.action} />
-      <ul className="workspace-list">
-        {matches.map(item => <li className="workspace-row" key={item.id}>
-          <span className="list-icon"><FileText /></span>
-          <div className="workspace-row-body">
-            <button type="button" className="row-title" onClick={() => open(item.id)}>{item.title[lang]}</button>
-            <p>{item.summary[lang]}</p>
-            <div className="row-meta"><span>№ {item.number}</span><time dateTime={item.adoptedAt}>{date(item.adoptedAt, 'long')}</time>
-              <span className={item.status === 'current' ? 'state-active' : ''}>{t(item.status === 'current' ? 'currentDocument' : 'archivedDocument')}</span></div>
-          </div>
-          <BookmarkButton saved={collection.contains('document', item.id)} busy={collection.action.busy || collection.saved.loading || !!collection.saved.error}
-            toggle={() => void collection.toggle('document', item.id)} />
-        </li>)}
-      </ul>
+      {matches.length > 0 && <div className="regulatory-table-wrap" role="region" aria-label={t('regulations')} tabIndex={0}>
+        <table className="regulatory-table">
+          <thead><tr>
+            <th scope="col">№</th><th scope="col">{t('document')}</th><th scope="col">{t('adopted')}</th>
+            <th scope="col">PDF</th><th scope="col">{t('savedDocuments')}</th>
+          </tr></thead>
+          <tbody>{matches.map(item => {
+            const { pdf, language } = documentPdf(item, lang)
+            return <tr key={item.id}>
+              <td>{item.number || '—'}</td>
+              <th scope="row"><button type="button" className="row-title" onClick={() => open(item.id)}>{item.title[lang]}</button></th>
+              <td><time dateTime={item.adoptedAt}>{date(item.adoptedAt, 'long')}</time></td>
+              <td>{pdf && <a className="text-link" href={pdf} target="_blank" rel="noreferrer" aria-label={`${t('openPdf')} · ${item.title[lang]}`}>
+                PDF{language !== lang && ` (${language.toUpperCase()})`}
+              </a>}</td>
+              <td><BookmarkButton saved={collection.contains('document', item.id)} busy={collection.action.busy || collection.saved.loading || !!collection.saved.error}
+                toggle={() => void collection.toggle('document', item.id)} /></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>}
       {!matches.length && <p className="empty">{t(category === 'featured' && !featured.length ? 'curatorsPending' : 'emptyResults')}</p>}
     </section>
-    {category !== 'featured' && featured.length < 5 && <p className="workspace-note"><LibraryBig aria-hidden="true" />{t('curatorsPending')}</p>}
     {selected && <DocumentDetail document={selected} close={() => open()} />}
   </div>
+}
+
+function documentPdf(item: RegulatoryDocument, lang: 'kk' | 'ru') {
+  const otherLanguage = lang === 'kk' ? 'ru' : 'kk'
+  const language = item.pdf?.[lang] ? lang : otherLanguage
+  const supplied = item.pdf?.[language]
+  const localPdf = supplied && /^\/assets\/regulatory\/[a-z0-9-]+\.pdf$/.test(supplied) ? supplied : undefined
+  return { localPdf, pdf: localPdf ?? officialLink(supplied), language }
 }
 
 function DocumentDetail({ document: item, close }: { document: RegulatoryDocument; close: () => void }) {
   const { lang, t, date } = useText()
   const source = officialLink(item.source[lang])
-  const suppliedPdf = item.pdf?.[lang]
-  const localPdf = suppliedPdf && /^\/assets\/regulatory\/[a-z0-9-]+\.pdf$/.test(suppliedPdf) ? suppliedPdf : undefined
-  const pdf = localPdf ?? officialLink(suppliedPdf)
+  const { localPdf, pdf, language } = documentPdf(item, lang)
   return <Dialog title={item.title[lang]} close={close} drawer>
     <p className="muted">{item.summary[lang]}</p>
     <dl className="profile-grid">
-      <div><dt>{t('document')}</dt><dd>№ {item.number}</dd></div>
+      {item.number && <div><dt>{t('document')}</dt><dd>№ {item.number}</dd></div>}
       <div><dt>{t('adopted')}</dt><dd>{date(item.adoptedAt, 'long')}</dd></div>
-      <div><dt>{t('checked')}</dt><dd>{date(item.checkedAt, 'long')}</dd></div>
-      <div><dt>{t('status')}</dt><dd>{t(item.status === 'current' ? 'currentDocument' : 'archivedDocument')}</dd></div>
+      {item.checkedAt && <div><dt>{t('checked')}</dt><dd>{date(item.checkedAt, 'long')}</dd></div>}
+      {item.status && <div><dt>{t('status')}</dt><dd>{t(item.status === 'current' ? 'currentDocument' : 'archivedDocument')}</dd></div>}
       {pdf && item.pdfEdition && <div><dt>{t('pdfEdition')}</dt><dd>{date(item.pdfEdition, 'long')}</dd></div>}
     </dl>
     <div className="action-row">
-      {source && <a className="button secondary" href={source} target="_blank" rel="noreferrer"><ArrowUpRight />{t('official')}</a>}
-      {pdf && <a className="button secondary" href={pdf} target="_blank" rel="noreferrer"><FileText />{t('openPdf')}</a>}
+      {source && <a className="button secondary" href={source} target="_blank" rel="noreferrer"><ArrowUpRight />{t('documentSource')}</a>}
+      {pdf && <a className="button secondary" href={pdf} target="_blank" rel="noreferrer"><FileText />{t('openPdf')}{language !== lang && ` (${language.toUpperCase()})`}</a>}
       {localPdf && <a className="button secondary" href={localPdf} download><ArrowDownToLine />{t('downloadPdf')}</a>}
     </div>
     {!pdf && <p className="muted">{t('pdfUnavailable')}</p>}

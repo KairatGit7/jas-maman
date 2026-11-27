@@ -1,3 +1,4 @@
+import { guideDocuments } from './guideDocuments'
 import type { Bilingual, RegulatoryDocument } from '../../types/workspace'
 
 export const regulatoryDocuments: RegulatoryDocument[] = [
@@ -100,7 +101,8 @@ export const regulatoryDocuments: RegulatoryDocument[] = [
       "kk": "/assets/regulatory/law-319-kaz.pdf",
       "ru": "/assets/regulatory/law-319-rus.pdf"
     }
-  }
+  },
+  ...guideDocuments,
 ]
 
 export const supportKinds = ['faq', 'readyPlans', 'methods', 'diagrams', 'tips'] as const
@@ -244,7 +246,7 @@ export function mergeDocuments(extra: RegulatoryDocument[] = []) {
   return [...catalog.values()]
 }
 
-const trusted = new Set(['adilet.zan.kz', 'old.adilet.zan.kz', 'zan.gov.kz', 'law.gov.kz'])
+const trusted = new Set(['adilet.zan.kz', 'old.adilet.zan.kz', 'zan.gov.kz', 'law.gov.kz', 'uba.edu.kz', 'online.zakon.kz'])
 export function officialLink(value?: string) {
   if (!value) return undefined
   try {

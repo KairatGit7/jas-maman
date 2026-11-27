@@ -51,7 +51,7 @@ export function WorkspaceHome() {
           <ul className="workspace-list">{docs.slice(0, 3).map(item => <li className="workspace-row compact-row" key={item.id}>
             <span className="list-icon"><FileText /></span>
             <div className="workspace-row-body"><Link className="row-title" to={workspaceUrl('documents', { item: item.id })}>{item.title[lang]}</Link>
-              <p>№ {item.number} · {date(item.adoptedAt, 'long')}</p></div>
+              <p>{item.number && `№ ${item.number} · `}{date(item.adoptedAt, 'long')}</p></div>
           </li>)}</ul>
         </section>
         <section className="panel workspace-panel">

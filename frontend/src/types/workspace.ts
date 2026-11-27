@@ -44,27 +44,16 @@ export interface LessonDraft {
 }
 export interface LessonPlan extends LessonDraft { id: string; updatedAt: string }
 
-export type TeacherPdfKind = 'lesson' | 'start'
 export interface TeacherPdf {
   id: string
-  kind: TeacherPdfKind
+  kind: 'lesson'
   title: string
   sizeBytes: number
   createdAt: string
   language: 'kk' | 'ru'
 }
-export interface LessonStartFields {
-  organization: string
-  discipline: string
-  group: string
-  date: string
-  topic: string
-  opening: string
-  resources: string
-  notes: string
-}
 
-export const developmentKinds = ['portfolio', 'courses', 'certificates', 'attestation', 'publications', 'achievements'] as const
+export const developmentKinds = ['courses', 'certificates', 'studentAchievements', 'publications', 'achievements'] as const
 export type DevelopmentKind = typeof developmentKinds[number]
 export interface DevelopmentInput { kind: DevelopmentKind; title: string; date: string; description: string }
 export interface Attachment { name: string; size: number; mime: string }
@@ -77,13 +66,13 @@ export interface DevelopmentRecord extends DevelopmentInput {
 export type Bilingual = { kk: string; ru: string }
 export interface RegulatoryDocument {
   id: string
-  kind: 'order' | 'law'
+  kind: 'order' | 'law' | 'resolution' | 'constitution'
   number: string
   adoptedAt: string
-  checkedAt: string
+  checkedAt?: string
   pdfEdition?: string
   featuredSlot?: 1 | 2 | 3 | 4 | 5
-  status: 'current' | 'archived'
+  status?: 'current' | 'archived'
   title: Bilingual
   summary: Bilingual
   source: Bilingual

@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy.dialects.mysql import MEDIUMBLOB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -225,3 +226,19 @@ class TeacherLessonDraft(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_teacher_drafts_owner"))
     snapshot: Mapped[dict] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=text("CURRENT_TIMESTAMP"))
+
+
+class DevelopmentEntry(Base):
+    __tablename__ = "development_entries"
+    __table_args__ = (
+        Index("ix_development_owner_updated", "owner_id", "deleted", "updated_at"),
+        MYSQL,
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", name="fk_development_owner"))
+    record: Mapped[dict] = mapped_column(JSON)
+    attachment: Mapped[dict | None] = mapped_column(JSON)
+    content: Mapped[bytes | None] = mapped_column(MEDIUMBLOB, deferred=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)

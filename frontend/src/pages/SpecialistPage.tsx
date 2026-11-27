@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardList, FileText, FolderOpen, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Settings2, UserRound } from 'lucide-react'
+import { BookOpen, ClipboardList, FolderOpen, House, LifeBuoy, PanelLeftClose, PanelLeftOpen, Settings2, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { Brand, Controls, SITE_NAME } from '../components/Shell'
@@ -8,7 +8,6 @@ import { useText, type Message } from '../i18n/preferences'
 import { DevelopmentPage } from '../features/specialist/Development'
 import { WorkspaceHome } from '../features/specialist/Home'
 import { LessonPage } from '../features/specialist/Lesson'
-import { LessonStartPage } from '../features/specialist/LessonStart'
 import { DocumentLibrary } from '../features/specialist/Library'
 import { PersonalPage, WorkspaceSettings } from '../features/specialist/Personal'
 import { SupportPage } from '../features/specialist/Support'
@@ -20,7 +19,6 @@ const sections = {
   documents: { label: 'regulations', Icon: BookOpen, Page: DocumentLibrary },
   support: { label: 'support', Icon: LifeBuoy, Page: SupportPage },
   lesson: { label: 'lesson', Icon: ClipboardList, Page: LessonPage },
-  'lesson-start': { label: 'lessonStart', Icon: FileText, Page: LessonStartPage },
   development: { label: 'development', Icon: FolderOpen, Page: DevelopmentPage },
   personal: { label: 'personal', Icon: UserRound, Page: PersonalPage },
   settings: { label: 'settings', Icon: Settings2, Page: WorkspaceSettings },

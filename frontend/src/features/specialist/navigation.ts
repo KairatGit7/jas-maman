@@ -1,4 +1,4 @@
-export const workspaceSections = ['home', 'documents', 'support', 'lesson', 'lesson-start', 'development', 'personal', 'settings'] as const
+export const workspaceSections = ['home', 'documents', 'support', 'lesson', 'development', 'personal', 'settings'] as const
 export type WorkspaceSection = typeof workspaceSections[number]
 
 export function workspaceUrl(section: WorkspaceSection, detail?: Record<string, string>) {
