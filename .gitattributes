@@ -1,1 +1,2 @@
 *.sh text eol=lf
+runtime/mysql-8.4.13-winx64.zip filter=lfs diff=lfs merge=lfs -text

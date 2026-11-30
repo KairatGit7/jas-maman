@@ -8,6 +8,7 @@ import type { SessionUser } from '../../types/api'
 import type { WorkspaceProfile, WorkspaceRequest } from '../../types/workspace'
 import { Pagination } from '../admin/Directory'
 import { useSession } from '../auth/session'
+import { PersonalActivity } from './Activity'
 import { mergeDocuments } from './catalog'
 import { photoTypes, validPhoto } from './files'
 import { SavedList } from './Library'
@@ -102,6 +103,7 @@ export function PersonalPage() {
   const history = useResource(getHistory)
   return <div className="workspace-stack">
     <PageHeading title="personal" action={<Link className="button secondary" to={workspaceUrl('settings')}>{t('settings')}</Link>} />
+    <PersonalActivity />
     <div className="workspace-columns personal-columns">
       <div className="workspace-stack">
         <ResourceFeedback resource={profile} />

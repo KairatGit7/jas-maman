@@ -17,7 +17,7 @@ const SpecialistPage = lazy(() => import('./pages/SpecialistPage').then(module =
 function Guard({ role }: { role: Role }) {
   const session = useSession()
   const { t } = useText()
-  if (session.phase === 'checking') return <AuthLayout><Loading /></AuthLayout>
+  if (session.phase === 'checking') return <AuthLayout><Loading showTip /></AuthLayout>
   if (session.phase === 'error') return <AuthLayout><Retry message={t(session.notice ?? 'unavailable')} retry={session.check} /></AuthLayout>
   if (!session.user) return <Navigate to="/" replace />
   if (session.user.role !== role) return <Navigate to={homeFor(session.user)} replace state={{ adminDenied: role === 'admin' }} />
@@ -32,7 +32,7 @@ function Application() {
       <Route path="/" element={<AuthPage />} />
       <Route path="/register" element={<AuthPage register />} />
       <Route element={<Guard role="admin" />}><Route path="/admin/*" element={<Suspense fallback={<AuthLayout><Loading /></AuthLayout>}><AdminPage /></Suspense>} /></Route>
-      <Route element={<Guard role="specialist" />}><Route path="/dashboard" element={<Suspense fallback={<AuthLayout><Loading /></AuthLayout>}><SpecialistPage /></Suspense>} /></Route>
+      <Route element={<Guard role="specialist" />}><Route path="/dashboard" element={<Suspense fallback={<AuthLayout><Loading showTip /></AuthLayout>}><SpecialistPage /></Suspense>} /></Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>

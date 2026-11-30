@@ -3,21 +3,35 @@ import { useState } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
-import { workspaceService } from '../../services/workspace'
+import { trackActivity, workspaceService } from '../../services/workspace'
 import { developmentKinds, type DevelopmentInput, type DevelopmentKind, type DevelopmentRecord } from '../../types/workspace'
+import { ActivityMotivation } from './Activity'
 import { downloadBlob, fileTypes, validAttachment } from './files'
 import { ActionFeedback, PageHeading, ResourceFeedback, SectionTabs, useWorkspaceAction } from './shared'
+
+async function loadDevelopmentActivity(signal: AbortSignal) {
+  await trackActivity('visit', 'development')
+  return workspaceService.activity(signal)
+}
 
 export function DevelopmentPage() {
   const { t, date } = useText()
   const [kind, setKind] = useState<DevelopmentKind>('courses')
   const [editor, setEditor] = useState<DevelopmentRecord | 'new'>()
   const list = useResource(workspaceService.development)
+  const activity = useResource(loadDevelopmentActivity)
   const action = useWorkspaceAction()
   const records = list.data?.filter(item => item.kind === kind) ?? []
   return <div className="workspace-stack">
     <PageHeading title="development" detail="devIntro" action={<button type="button" className="button primary"
       disabled={!list.data} onClick={() => { action.clear(); setEditor('new') }}><Plus />{t('addRecord')}</button>} />
+    <section className="panel workspace-panel development-rating" aria-labelledby="development-rating-title">
+      <div className="workspace-section-heading">
+        <h2 id="development-rating-title">{t('developmentRating')}</h2><span>{t('activityWindow')}</span>
+      </div>
+      <ResourceFeedback resource={activity} />
+      {activity.data && <ActivityMotivation score={activity.data.score} showScore />}
+    </section>
     <section className="panel workspace-panel">
       <SectionTabs label="development" items={developmentKinds.map(value => ({ value, label: value }))} active={kind} onChange={setKind} />
       <ActionFeedback action={action} />
@@ -37,6 +51,7 @@ export function DevelopmentPage() {
       saved={message => {
         setEditor(undefined)
         list.refresh()
+        if (message === 'recordSaved') activity.refresh()
         void action.act(async () => undefined, message)
       }} />}
   </div>

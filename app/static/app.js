@@ -80,6 +80,12 @@ async function account() {
   member = await api("/me");
   $("#guest").hidden = true;
   $("#account").hidden = false;
+  try {
+    if (localStorage.getItem("jas-maman:language") === "ru") {
+      $("[data-portal-home] span").textContent = "Главная";
+      $("[data-portal-home]").lang = "ru";
+    }
+  } catch { /* Use the cabinet's default language when storage is unavailable. */ }
   $("#logout").hidden = false;
   $("#identity").textContent = member.full_name + " · " + member.email;
   for (const tab of $$('[data-section="admin"], [data-section="audit"]')) tab.hidden = member.role !== "admin";

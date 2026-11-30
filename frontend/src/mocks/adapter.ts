@@ -49,6 +49,15 @@ function read<T>(key: string, fallback: T): T {
   try { return JSON.parse(sessionStorage.getItem(prefix + key) ?? 'null') ?? fallback } catch { return fallback }
 }
 const write = (key: string, value: unknown) => sessionStorage.setItem(prefix + key, JSON.stringify(value))
+type DemoActivity = Record<string, Record<string, number>>
+function addActivity(userId: string, action: string, points: number) {
+  const key = `activity:${userId}`
+  const recent = datesFor('week')
+  const saved = Object.fromEntries(Object.entries(read<DemoActivity>(key, {})).filter(([date]) => recent.includes(date)))
+  const today = recent[recent.length - 1]
+  saved[today] = { ...saved[today], [action]: points }
+  write(key, saved)
+}
 const state = (async () => {
   const saved = read<DemoUser[]>('users', [])
   if (saved.length) return saved
@@ -102,6 +111,7 @@ export async function mockRequest(request: ApiRequest) {
     if (!user || await hash(user.salt, password) !== user.verifier) throw new ApiError(401, 'INVALID_CREDENTIALS')
     if (user.status === 'blocked') throw new ApiError(403, 'ACCOUNT_BLOCKED')
     write('session', { id: user.id, expires: Date.now() + 3600000 })
+    if (user.role === 'specialist') addActivity(user.id, 'login', 1)
     return sessionUser(user)
   }
   if (path === '/api/auth/register') {
@@ -121,6 +131,20 @@ export async function mockRequest(request: ApiRequest) {
   const member = current(users)
   if (path.startsWith('/api/specialist/') && member.role !== 'specialist') throw new ApiError(403, 'FORBIDDEN')
   if (path.startsWith('/api/admin/') && member.role !== 'admin') throw new ApiError(403, 'FORBIDDEN')
+  if (path === '/api/specialist/activity') {
+    if (method === 'POST') {
+      const { kind, target } = body as { kind: 'visit' | 'material'; target: string }
+      addActivity(member.id, `${kind}:${target}`, kind === 'material' ? 2 : 1)
+      return
+    }
+    const saved = read<DemoActivity>(`activity:${member.id}`, {})
+    const days = datesFor('week').map(date => {
+      const values = Object.values(saved[date] ?? {})
+      return { date, actions: values.length, points: values.reduce((sum, value) => sum + value, 0) }
+    })
+    return { days, actions: days.reduce((sum, item) => sum + item.actions, 0),
+      score: days.reduce((sum, item) => sum + item.points, 0), activeDays: days.filter(item => item.actions > 0).length }
+  }
   const all = [...addedRequests(), ...await requests].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   signal?.throwIfAborted()
   if (path.startsWith('/api/specialist/')) return workspaceMock(request, member, name => {
@@ -128,7 +152,7 @@ export async function mockRequest(request: ApiRequest) {
     const parts = name.split(/\s+/)
     member.displayName = [parts[0], parts.length > 1 ? parts.at(-1) : ''].filter(Boolean).join(' ')
     write('users', users)
-  }, all)
+  }, all, id => addActivity(member.id, `work:development:${id}`, 5))
   if (member.role !== 'admin') throw new ApiError(403, 'FORBIDDEN')
   const specialists = users.filter(user => user.role === 'specialist')
   const today = day(new Date())

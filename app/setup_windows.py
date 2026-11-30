@@ -14,6 +14,7 @@ import pymysql
 from dotenv import dotenv_values, set_key
 
 from app.config import Settings
+from app.package_accounts import prepare_accounts
 from app.run_portal import MYSQL_DISTRIBUTION, main as run_portal, start_managed_mysql
 
 LOCAL_ENV = Path(".env")
@@ -68,23 +69,9 @@ def archive_verified(path: Path) -> bool:
 def prepare_mysql_binary(home: Path) -> Path:
     executable = home / MYSQL_DISTRIBUTION / "bin" / "mysqld.exe"
     if not executable.is_file():
-        cache = Path(os.environ["LOCALAPPDATA"]) / "JasMaman" / "downloads"
-        cache.mkdir(parents=True, exist_ok=True)
-        archive = cache / f"{MYSQL_DISTRIBUTION}.zip"
+        archive = Path("runtime") / f"{MYSQL_DISTRIBUTION}.zip"
         if not archive_verified(archive):
-            temporary = archive.with_name(f"{archive.name}.{os.getpid()}.download")
-            print("Downloading MySQL (about 270 MB)...", flush=True)
-            try:
-                subprocess.run([
-                    "curl.exe", "--fail", "--location", "--silent", "--show-error", "--retry", "2",
-                    "--output", str(temporary),
-                    f"https://cdn.mysql.com/Downloads/MySQL-8.4/{archive.name}",
-                ], check=True)
-                if not archive_verified(temporary):
-                    raise RuntimeError("MySQL archive checksum mismatch.")
-                temporary.replace(archive)
-            finally:
-                temporary.unlink(missing_ok=True)
+            raise RuntimeError("Bundled MySQL archive is missing or damaged. Extract the full ZIP again.")
         print("Extracting MySQL...", flush=True)
         home.mkdir(parents=True, exist_ok=True)
         subprocess.run(["tar.exe", "-xf", str(archive), "-C", str(home)], check=True)
@@ -170,6 +157,8 @@ def main():
     start_managed_mysql(settings)
     print("Checking database migrations...", flush=True)
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
+    if settings.local_mysql_home == MYSQL_HOME:
+        prepare_accounts(settings, RUNTIME / "ACCOUNTS.txt")
 
     if not settings.gemini_api_key.get_secret_value().strip() and SHARED_KEY.is_file():
         os.environ["GEMINI_API_KEY"] = SHARED_KEY.read_text(encoding="ascii").strip()

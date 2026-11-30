@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -148,7 +148,10 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
 
     @app.get("/cabinet", include_in_schema=False)
     def home():
-        return FileResponse(STATIC / "index.html")
+        page = STATIC / "index.html"
+        if portal_site:
+            return HTMLResponse(page.read_text(encoding="utf-8").replace('data-portal-home hidden', 'data-portal-home'))
+        return FileResponse(page)
 
     if not portal_site:
         app.add_api_route("/", home, include_in_schema=False)

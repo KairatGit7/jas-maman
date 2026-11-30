@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent, type HTMLInputTypeAttribute } 
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/errors'
-import { Loading, Notice, Retry } from '../components/Feedback'
+import { Loading, Notice, Retry, TeacherLoadingTip } from '../components/Feedback'
 import { homeFor, useSession } from '../features/auth/session'
 import { cleanRegistration, registrationErrors, type RegisterForm } from '../features/auth/validation'
 import { errorMessage, useText, type Message } from '../i18n/preferences'
@@ -39,7 +39,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const session = useSession()
   if (session.user) return <Navigate to={homeFor(session.user)} replace />
   return <AuthLayout>
-    {session.phase === 'checking' ? <Loading /> :
+    {session.phase === 'checking' ? <Loading showTip /> :
       <AuthForm key={register ? 'register' : 'login'} register={register} />}
   </AuthLayout>
 }
@@ -134,6 +134,7 @@ function AuthForm({ register }: { register: boolean }) {
         <span>{t(busy ? register ? 'saving' : 'signingIn' : register ? 'register' : 'login')}</span><ArrowRight />
       </button>
     </form>
+    {busy && !register && <TeacherLoadingTip />}
     <div className="auth-switch"><span>{t(register ? 'hasAccount' : 'noAccount')}</span><Link to={register ? '/' : '/register'}>{t(register ? 'login' : 'register')}</Link></div>
   </section>
 }

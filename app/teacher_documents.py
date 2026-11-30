@@ -12,6 +12,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activity import record_activity
 from app.auth import now
 from app.models import TeacherLessonDraft, TeacherPdf, User
 from app.portal_api import PortalError, check_csrf, timestamp
@@ -165,6 +166,7 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
         db.add(row)
         # Flush first so a rejected insert cannot leave a file behind.
         db.flush()
+        record_activity(db, owner.id, "work", f"pdf:{row.id}")
         try:
             write_teacher_pdf(storage(request), key, content)
         except OSError:
@@ -248,6 +250,8 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
     def create_draft(data: DraftInput, request: Request, db: Db, owner: Teacher):
         row = TeacherLessonDraft(owner_id=owner.id, snapshot=draft_snapshot(data, request), updated_at=now())
         db.add(row)
+        db.flush()
+        record_activity(db, owner.id, "work", f"plan:{row.id}")
         db.commit()
         return draft_metadata(row)
 
@@ -260,5 +264,6 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
         if row is None:
             raise PortalError(404, "NOT_FOUND")
         row.snapshot, row.updated_at = snapshot, now()
+        record_activity(db, owner.id, "work", f"plan:{row.id}")
         db.commit()
         return draft_metadata(row)

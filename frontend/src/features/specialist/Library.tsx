@@ -1,13 +1,14 @@
 import { ArrowDownToLine, ArrowUpRight, Bookmark, FileText, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Dialog } from '../../components/Dialog'
 import { Notice } from '../../components/Feedback'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
-import { workspaceService } from '../../services/workspace'
+import { trackActivity, workspaceService } from '../../services/workspace'
 import type { RegulatoryDocument, ResourceKind } from '../../types/workspace'
-import { mergeDocuments, officialLink, supportMaterials } from './catalog'
+import { mergeDocuments, officialLink } from './catalog'
+import { faqMaterials } from './faq'
 import { workspaceUrl } from './navigation'
 import { ActionFeedback, PageHeading, ResourceFeedback, SectionTabs, useWorkspaceAction } from './shared'
 
@@ -49,6 +50,10 @@ export function DocumentLibrary() {
   const featured = documents.filter(item => item.kind === 'order' && item.featuredSlot !== undefined)
     .sort((left, right) => left.featuredSlot! - right.featuredSlot!)
   const selected = documents.find(item => item.id === params.get('item'))
+  const selectedId = selected?.id
+  useEffect(() => {
+    if (selectedId) void trackActivity('material', 'documents')
+  }, [selectedId])
   function open(id?: string) {
     setParams(id ? { section: 'documents', item: id } : { section: 'documents' }, { replace: true })
   }
@@ -122,7 +127,7 @@ function DocumentDetail({ document: item, close }: { document: RegulatoryDocumen
   const { lang, t, date } = useText()
   const source = officialLink(item.source[lang])
   const { localPdf, pdf, language } = documentPdf(item, lang)
-  return <Dialog title={item.title[lang]} close={close} drawer>
+  return <Dialog title={item.title[lang]} close={close} drawer showHomeLink>
     <p className="muted">{item.summary[lang]}</p>
     <dl className="profile-grid">
       {item.number && <div><dt>{t('document')}</dt><dd>№ {item.number}</dd></div>}
@@ -145,7 +150,8 @@ export function SavedList({ documents, items }: {
 }) {
   const { lang, t } = useText()
   const entries = items.flatMap(item => {
-    const found = (item.kind === 'document' ? documents : supportMaterials).find(record => record.id === item.id)
+    const found = (item.kind === 'document' ? documents : faqMaterials)
+      .find(record => record.id === item.id)
     return found ? [{ item, title: found.title[lang] }] : []
   })
   if (!entries.length) return <p className="empty">{t('savedEmpty')}</p>

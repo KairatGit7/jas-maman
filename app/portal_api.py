@@ -69,6 +69,18 @@ class AssistantQuestion(Input):
     language: Literal["kk", "ru"]
 
 
+class ActivityVisit(Input):
+    kind: Literal["visit", "material"]
+    target: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+
+
+ACTIVITY_TARGETS = {
+    "visit": {"home", "documents", "support", "lesson", "development", "personal", "settings"},
+    "material": {"documents", "first-lesson", "objective", "lesson-plan", "classroom-discipline",
+                 "missed-lesson", "open-lesson", "teacher-portfolio", "assessment"},
+}
+
+
 class NewServiceRequest(Input):
     kind: Literal["consultation", "materials", "planning"]
 
@@ -209,6 +221,8 @@ def list_service_requests(db, page, limit, user=None):
 
 
 def make_portal_router(get_db):
+    from app.activity import activity_summary, record_activity
+
     router = APIRouter(prefix="/api")
     limits = AuthLimits()
     Db = Annotated[Session, Depends(get_db)]
@@ -238,6 +252,18 @@ def make_portal_router(get_db):
     from app.development import mount_development
 
     mount_development(router, Db, Specialist)
+
+    @router.get("/specialist/activity")
+    def personal_activity(db: Db, user: Specialist):
+        return activity_summary(db, user.id)
+
+    @router.post("/specialist/activity", status_code=204)
+    def track_activity(data: ActivityVisit, request: Request, db: Db, user: Specialist):
+        check_csrf(request, session_only=True)
+        if data.target not in ACTIVITY_TARGETS[data.kind]:
+            raise PortalError(422, "VALIDATION_FAILED")
+        record_activity(db, user.id, data.kind, data.target)
+        db.commit()
 
     @router.get("/specialist/saved")
     def saved_resources(db: Db, user: Specialist):
@@ -278,7 +304,7 @@ def make_portal_router(get_db):
         return service_request_payload(row, user.public_id)
 
     @router.post("/specialist/assistant/replies")
-    def ask_assistant(data: AssistantQuestion, request: Request, user: Specialist):
+    def ask_assistant(data: AssistantQuestion, request: Request, db: Db, user: Specialist):
         check_csrf(request, session_only=True)
         settings = request.app.state.settings
         key = settings.gemini_api_key.get_secret_value().strip()
@@ -290,6 +316,8 @@ def make_portal_router(get_db):
         except GeminiError as error:
             status = {"RATE_LIMITED": 429, "AI_NO_ANSWER": 422}.get(error.code, 502)
             raise PortalError(status, error.code) from None
+        record_activity(db, user.id, "assistant")
+        db.commit()
         return {"answer": answer}
 
     @router.get("/auth/me")
@@ -454,6 +482,7 @@ def make_portal_router(get_db):
         row = ServiceRequest(user_id=user.id, **fields)
         user.last_active_at = now()
         db.add(row)
+        record_activity(db, user.id, "question")
         db.commit()
         return row
 

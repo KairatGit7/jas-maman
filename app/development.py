@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 
+from app.activity import record_activity
 from app.models import DevelopmentEntry
 from app.portal_api import PortalError, check_csrf, now, timestamp
 from app.storage import FORMATS, MAX_SIZE
@@ -78,6 +79,8 @@ def mount_development(router, Db, Specialist):
         if attachment is not None:
             row.attachment, row.content = attachment, content
         db.add(row)
+        db.flush()
+        record_activity(db, row.owner_id, "work", f"development:{row.id}")
         db.commit()
         return metadata(row)
 

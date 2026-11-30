@@ -4,6 +4,20 @@ import type { Page, SessionUser } from '../types/api'
 import type { DevelopmentInput, DevelopmentRecord, LessonDraft, LessonPlan, TeacherPdf, NewRequest, ProfileFields, RegulatoryDocument, ResourceKind, SavedItem, WorkspaceProfile, WorkspaceRequest } from '../types/workspace'
 
 const prefix = '/api/specialist'
+export interface ActivitySummary {
+  days: { date: string; points: number; actions: number }[]
+  score: number
+  actions: number
+  activeDays: number
+}
+
+export async function trackActivity(kind: 'visit' | 'material', target: string) {
+  try {
+    await feature<void>({ path: `${prefix}/activity`, method: 'POST', body: { kind, target } })
+  } catch {
+    // Activity tracking must not interrupt navigation or reading.
+  }
+}
 const recordPath = (collection: 'plans' | 'development', id: string) => `${prefix}/${collection}/${encodeURIComponent(id)}` as const
 
 function missingRoute(error: unknown) {
@@ -31,6 +45,7 @@ function fromLegacy(data: LegacyProfile, user: SessionUser): WorkspaceProfile {
 }
 
 export const workspaceService = {
+  activity: (signal: AbortSignal) => feature<ActivitySummary>({ path: `${prefix}/activity`, signal }),
   documents: async (signal: AbortSignal) => {
     try { return await api<RegulatoryDocument[]>({ path: `${prefix}/documents`, signal }) }
     catch (error) { if (missingRoute(error)) return []; throw error }

@@ -1,14 +1,15 @@
-import { ArrowDownToLine, BookOpen, Send } from 'lucide-react'
-import { useState } from 'react'
+import { BookOpen, Send } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import Markdown from 'react-markdown'
 import { useSearchParams } from 'react-router'
-import { Dialog } from '../../components/Dialog'
+import remarkGfm from 'remark-gfm'
 import { useText } from '../../i18n/preferences'
-import { workspaceService } from '../../services/workspace'
+import { trackActivity, workspaceService } from '../../services/workspace'
 import type { RequestKind } from '../../types/api'
 import type { RequestSection } from '../../types/workspace'
 import { AssistantForm } from './Assistant'
-import { supportKinds, supportMaterials } from './catalog'
-import { downloadBlob } from './files'
+import { supportKinds } from './catalog'
+import { faqMaterials } from './faq'
 import { BookmarkButton, SearchBox, useSavedItems } from './Library'
 import { ActionFeedback, PageHeading, ResourceFeedback, SectionTabs, useWorkspaceAction } from './shared'
 
@@ -21,11 +22,24 @@ export function SupportPage() {
   const [category, setCategory] = useState<typeof supportKinds[number] | 'all'>('all')
   const [query, setQuery] = useState('')
   const [params, setParams] = useSearchParams()
-  const selected = supportMaterials.find(item => item.id === params.get('item'))
+  const activeItem = params.get('item')
   function open(id?: string) { setParams(id ? { section: 'support', item: id } : { section: 'support' }, { replace: true }) }
   const needle = query.trim().toLocaleLowerCase()
-  const materials = supportMaterials.filter(item => (category === 'all' || category === item.kind) &&
-    [item.title[lang], item.summary[lang], ...item.steps[lang]].some(text => text.toLocaleLowerCase().includes(needle)))
+  const questions = category === 'all' || category === 'faq'
+    ? faqMaterials.filter(item => [item.title[lang], item.answer[lang]]
+      .some(value => value.toLocaleLowerCase().includes(needle)))
+    : []
+  const visibleItem = questions.find(item => item.id === activeItem)?.id
+  const tool = params.get('tool')
+  useEffect(() => {
+    if (visibleItem) void trackActivity('material', visibleItem)
+  }, [visibleItem])
+  useEffect(() => {
+    if (tool === 'assistant' || tool === 'request') {
+      const frame = requestAnimationFrame(() => document.getElementById(`support-${tool}`)?.focus())
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [tool])
   return <div className="workspace-stack">
     <PageHeading title="support" detail="supportIntro" />
     <div className="workspace-columns support-columns">
@@ -36,32 +50,46 @@ export function SupportPage() {
         ]} />
         {collection.saved.error ? <ResourceFeedback resource={collection.saved} /> : null}
         <ActionFeedback action={collection.action} />
-        <ul className="workspace-list">{materials.map(item => <li className="workspace-row" key={item.id}>
-          <span className="list-icon"><BookOpen /></span>
-          <div className="workspace-row-body">
-            <button type="button" className="row-title" onClick={() => open(item.id)}>{item.title[lang]}</button>
-            <p>{item.summary[lang]}</p><span className="row-meta">{t(item.kind)}</span>
-          </div>
-          <BookmarkButton saved={collection.contains('material', item.id)} busy={collection.action.busy || collection.saved.loading || !!collection.saved.error}
-            toggle={() => void collection.toggle('material', item.id)} />
-        </li>)}</ul>
-        {!materials.length && <p className="empty">{t('emptyResults')}</p>}
+        <ul className="workspace-list">
+          {questions.map(item => {
+            const expanded = activeItem === item.id
+            const buttonId = `faq-question-${item.id}`
+            const panelId = `faq-answer-${item.id}`
+            return <li className="support-faq" key={item.id}>
+              <div className="support-faq-header">
+                <h3>
+                  <button type="button" className="row-title support-faq-trigger" id={buttonId}
+                    aria-expanded={expanded} aria-controls={panelId} onClick={() => open(expanded ? undefined : item.id)}>
+                    <span className="list-icon"><BookOpen aria-hidden="true" /></span>
+                    <span>{item.title[lang]}</span>
+                  </button>
+                </h3>
+                <BookmarkButton saved={collection.contains('material', item.id)}
+                  busy={collection.action.busy || collection.saved.loading || !!collection.saved.error}
+                  toggle={() => void collection.toggle('material', item.id)} />
+              </div>
+              <div className="support-faq-panel" id={panelId} role="region" aria-labelledby={buttonId}
+                inert={!expanded}>
+                <div className="support-faq-clip">
+                  <div className="support-faq-answer">
+                    <Markdown remarkPlugins={[remarkGfm]} components={{
+                      table: ({ children }) => <div className="support-faq-table" tabIndex={0}>
+                        <table>{children}</table>
+                      </div>,
+                    }}>{item.answer[lang]}</Markdown>
+                  </div>
+                </div>
+              </div>
+            </li>
+          })}
+        </ul>
+        {!questions.length && <p className="empty">{t('emptyResults')}</p>}
       </section>
       <div className="workspace-stack">
-        <AssistantForm />
-        <RequestForm />
+        <div id="support-assistant" tabIndex={-1}><AssistantForm /></div>
+        <div id="support-request" tabIndex={-1}><RequestForm /></div>
       </div>
     </div>
-    {selected && <Dialog title={selected.title[lang]} close={() => open()} drawer>
-      <p className="muted">{selected.summary[lang]}</p>
-      <ol className={selected.kind === 'diagrams' ? 'process-diagram' : 'material-steps'}>
-        {selected.steps[lang].map(step => <li key={step}>{step}</li>)}
-      </ol>
-      <button type="button" className="button secondary fit" onClick={() => {
-        const steps = selected.steps[lang].map((step, index) => `${index + 1}. ${step}`)
-        downloadBlob(new Blob([selected.title[lang], '\n\n', steps.join('\n')], { type: 'text/plain;charset=utf-8' }), selected.title[lang] + '.txt')
-      }}><ArrowDownToLine />{t('download')}</button>
-    </Dialog>}
   </div>
 }
 

@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, ClipboardList, FileText, FolderOpen, LifeBuoy, Plus } from 'lucide-react'
+import { ArrowRight, BookOpen, Bot, ClipboardList, FileText, FolderOpen, LifeBuoy, MessageSquare, Plus, UserRound } from 'lucide-react'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { useResource } from '../../hooks/useResource'
@@ -12,10 +12,13 @@ import { RequestRows } from './Personal'
 import { ResourceFeedback } from './shared'
 
 const links = [
-  { section: 'documents', label: 'regulations', Icon: BookOpen },
-  { section: 'support', label: 'support', Icon: LifeBuoy },
-  { section: 'lesson', label: 'lesson', Icon: ClipboardList },
-  { section: 'development', label: 'development', Icon: FolderOpen },
+  { section: 'documents', label: 'regulations', detail: 'homeDocuments', tone: 'blue', Icon: BookOpen },
+  { section: 'lesson', label: 'lesson', detail: 'homeLesson', tone: 'green', Icon: ClipboardList },
+  { section: 'support', label: 'support', detail: 'homeSupport', tone: 'violet', Icon: LifeBuoy },
+  { section: 'development', label: 'development', detail: 'homeDevelopment', tone: 'amber', Icon: FolderOpen },
+  { section: 'support', tool: 'assistant', label: 'assistant', detail: 'homeAssistant', tone: 'cyan', Icon: Bot },
+  { section: 'support', tool: 'request', label: 'ask', detail: 'homeRequest', tone: 'rose', Icon: MessageSquare },
+  { section: 'personal', label: 'personal', detail: 'personalActivity', tone: 'blue', Icon: UserRound },
 ] as const
 const recentRequests = (signal: AbortSignal) => workspaceService.history(1, signal)
 
@@ -39,10 +42,16 @@ export function WorkspaceHome() {
         <Link className="button primary" to={workspaceUrl('lesson')}><Plus />{t('newPlan')}</Link>
       </div>
     </header>
-    <section className="panel workspace-panel">
+    <section className="home-shortcuts">
       <div className="workspace-section-heading"><h2>{t('quickAccess')}</h2></div>
-      <div className="quick-links">{links.map(({ section, label, Icon }) =>
-        <Link key={section} to={workspaceUrl(section)}><span className="list-icon"><Icon /></span><span>{t(label)}</span><ArrowRight /></Link>)}</div>
+      <div className="quick-links">{links.map(item =>
+        <Link key={item.label} data-tone={item.tone}
+          to={workspaceUrl(item.section, 'tool' in item ? { tool: item.tool } : undefined)}>
+          <span className="quick-link-icon"><item.Icon aria-hidden="true" /></span>
+          <ArrowRight className="quick-link-arrow" aria-hidden="true" />
+          <strong>{t(item.label)}</strong>
+          <span>{t(item.detail)}</span>
+        </Link>)}</div>
     </section>
     <div className="workspace-columns home-columns">
       <div className="workspace-stack">

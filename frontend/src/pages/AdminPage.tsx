@@ -1,8 +1,9 @@
-import { Activity, ClipboardList, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Settings2, UsersRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useMatch } from 'react-router'
+import { Activity, ClipboardList, Settings2, UsersRound } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { Link, Navigate, Route, Routes, useLocation, useMatch } from 'react-router'
 import { isDemo } from '../api/client'
 import { Logout } from '../components/Logout'
+import { HomeLink } from '../components/HomeLink'
 import { Brand, Controls, SITE_NAME } from '../components/Shell'
 import { Overview } from '../features/admin/Charts'
 import { Avatar, Directory } from '../features/admin/Directory'
@@ -12,17 +13,15 @@ import { useText } from '../i18n/preferences'
 import { adminService } from '../services/admin'
 
 const navigation = [
-  { key: 'home', to: '/admin', icon: LayoutDashboard },
-  { key: 'users', to: '/admin/users', icon: UsersRound },
-  { key: 'requests', to: '/admin/requests', icon: ClipboardList },
-  { key: 'statistics', to: '/admin/statistics', icon: Activity },
-  { key: 'settings', to: '/admin/settings', icon: Settings2 },
+  { key: 'users', to: '/admin/users', tone: 'blue', icon: UsersRound },
+  { key: 'requests', to: '/admin/requests', tone: 'green', icon: ClipboardList },
+  { key: 'statistics', to: '/admin/statistics', tone: 'violet', icon: Activity },
+  { key: 'settings', to: '/admin/settings', tone: 'amber', icon: Settings2 },
 ] as const
 
 export function AdminPage() {
   const { t } = useText()
   const { user } = useSession()
-  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(max-width: 700px)').matches)
   const usersPage = useMatch('/admin/users')
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
@@ -32,31 +31,28 @@ export function AdminPage() {
     main.current?.focus({ preventScroll: true })
   }, [pathname])
 
-  return <div className={`admin-layout ${collapsed ? 'collapsed' : ''}`}>
+  return <div className="admin-layout">
     <header className="app-top admin-top">
       <Link to="/admin" aria-label={SITE_NAME}><Brand /></Link>
       <div className="top-context"><span>{t('adminPanel')}</span></div>
       <Controls />
       {user && <div className="top-profile"><Avatar name={user.fullName} /><span>{t('admin')}</span></div>}
+      <Logout />
     </header>
     <div className={`admin-body ${usersPage ? '' : 'with-directory'}`}>
-      <aside className="side-nav">
-        <div className="side-title">{!collapsed && <span>{t('navigation')}</span>}
-          <button type="button" className="icon-button" aria-label={t(collapsed ? 'expand' : 'collapse')}
-            aria-expanded={!collapsed} title={t(collapsed ? 'expand' : 'collapse')} onClick={() => setCollapsed(!collapsed)}>
-            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </button>
-        </div>
-        <nav aria-label={t('navigation')}>
-          {navigation.map(({ key, to, icon: Icon }) => <NavLink end to={to}
-            className={({ isActive }) => isActive ? 'nav-link current' : 'nav-link'}
-            key={key} title={t(key)} aria-label={t(key)}><Icon />{!collapsed && <span>{t(key)}</span>}</NavLink>)}
-        </nav>
-        <div className="side-bottom"><Logout compact={collapsed} nav /></div>
-      </aside>
       <main className="admin-main" id="main" tabIndex={-1} ref={main}>
+        {pathname !== '/admin' && pathname !== '/admin/' && <div className="overview"><HomeLink /></div>}
         <Routes>
-          <Route index element={<Overview key="home" />} />
+          <Route index element={<>
+            <nav className="overview admin-shortcuts" aria-label={t('navigation')}>
+              <div className="quick-links">{navigation.map(({ key, to, tone, icon: Icon }) =>
+                <Link key={key} to={to} data-tone={tone}>
+                  <span className="quick-link-icon"><Icon aria-hidden="true" /></span>
+                  <strong>{t(key)}</strong>
+                </Link>)}</div>
+            </nav>
+            <Overview key="home" />
+          </>} />
           <Route path="users" element={<section className="overview">
             <div className="overview-head"><h1>{t('users')}</h1></div>
             <Directory fullPage />

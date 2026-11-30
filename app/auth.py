@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activity import record_activity
 from app.config import Settings
 from app.models import LoginSession, User
 
@@ -47,6 +48,7 @@ def set_session(db: Session, response: Response, user: User, settings: Settings)
         digest=digest(token), user_id=user.id, version=user.session_version,
         expires_at=now() + timedelta(seconds=SESSION_SECONDS),
     ))
+    record_activity(db, user.id, "login", "")
     db.commit()
     response.set_cookie(
         cookie_name(settings.cookie_secure), token, max_age=SESSION_SECONDS, httponly=True,

@@ -1,0 +1,154 @@
+.activity-reaction {
+  --reaction-ink: #26384a;
+  --reaction-fill: #b7e3a1;
+  --reaction-shadow: #75ad78;
+  position: relative;
+  display: block;
+  width: 8em;
+  height: 7em;
+  font-size: 6px;
+  color: var(--reaction-ink);
+}
+.reaction-face {
+  position: absolute;
+  z-index: 1;
+  inset: 1.8em 1.5em 1.2em;
+  border: .2em solid currentColor;
+  border-radius: 48% 52% 47% 53% / 55% 52% 48% 45%;
+  background: var(--reaction-fill);
+  box-shadow: inset 0 -.45em var(--reaction-shadow), .16em .25em #26384a24;
+}
+.reaction-eyes, .reaction-mouth, .reaction-prop, .reaction-detail { position: absolute; }
+.reaction-eyes {
+  top: 1.1em;
+  left: .95em;
+  right: .95em;
+  height: .8em;
+}
+.reaction-eyes::before, .reaction-eyes::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: .42em;
+  height: .73em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.reaction-eyes::before { left: .24em; }
+.reaction-eyes::after { right: .24em; }
+.reaction-mouth {
+  bottom: .95em;
+  left: 50%;
+  width: .68em;
+  height: .6em;
+  transform: translateX(-50%);
+  border: .15em solid currentColor;
+  border-radius: 50%;
+}
+.reaction-prop, .reaction-detail { display: none; }
+.activity-reaction[data-reaction="sprout"] .reaction-prop {
+  display: block;
+  top: .4em;
+  left: 3.85em;
+  width: .18em;
+  height: 1.7em;
+  border-radius: 1em;
+  background: currentColor;
+  transform: rotate(8deg);
+}
+.activity-reaction[data-reaction="sprout"] .reaction-prop::before,
+.activity-reaction[data-reaction="sprout"] .reaction-prop::after {
+  content: '';
+  position: absolute;
+  top: .18em;
+  width: 1.2em;
+  height: .65em;
+  background: #79b477;
+  border: .13em solid currentColor;
+  border-radius: 75% 25% 75% 25%;
+  transform: rotate(-24deg);
+}
+.activity-reaction[data-reaction="sprout"] .reaction-prop::before { right: -.02em; transform: scaleX(-1) rotate(-31deg); background: #d3ed9c; }
+.activity-reaction[data-reaction="sprout"] .reaction-prop::after { left: .02em; top: -.19em; }
+
+.activity-reaction[data-reaction="reader"] { --reaction-fill: #ffd499; --reaction-shadow: #e7a969; }
+.activity-reaction[data-reaction="reader"] .reaction-eyes {
+  left: .63em; right: .63em; top: 1.03em;
+  background: linear-gradient(currentColor, currentColor) center 54% / 28% .14em no-repeat;
+}
+.activity-reaction[data-reaction="reader"] .reaction-eyes::before,
+.activity-reaction[data-reaction="reader"] .reaction-eyes::after {
+  width: 1.25em; height: 1.13em; left: 0;
+  border: .14em solid currentColor;
+  background: radial-gradient(ellipse .22em .28em at 53% 54%, currentColor 90%, #fff8e5 100%);
+}
+.activity-reaction[data-reaction="reader"] .reaction-eyes::after { left: auto; right: 0; }
+.activity-reaction[data-reaction="reader"] .reaction-mouth { border-width: 0 0 .17em; border-radius: 0 0 50% 50%; }
+.activity-reaction[data-reaction="reader"] .reaction-detail {
+  display: block; z-index: 2; bottom: .42em; left: 2.54em; width: 2.9em; height: .96em;
+  border: .15em solid currentColor; border-radius: .25em .25em .12em .12em;
+  background: linear-gradient(90deg, #fff8e5 47%, currentColor 48% 53%, #ffe8b3 54%);
+  transform: rotate(-7deg); box-shadow: 0 .18em #d48163;
+}
+
+.activity-reaction[data-reaction="maker"] { --reaction-fill: #d8c6fb; --reaction-shadow: #ae94dc; }
+.activity-reaction[data-reaction="maker"] .reaction-face { border-radius: 36% 40% 34% 36%; transform: rotate(-7deg); }
+.activity-reaction[data-reaction="maker"] .reaction-eyes::before { width: .63em; height: .57em; border: .15em solid currentColor; border-width: .15em 0 0; background: none; }
+.activity-reaction[data-reaction="maker"] .reaction-mouth { width: .88em; border-width: 0 0 .17em; border-radius: 0 0 50% 50%; transform: translateX(-40%) rotate(-9deg); }
+.activity-reaction[data-reaction="maker"] .reaction-detail {
+  display: block; z-index: 2; top: 1.28em; right: .94em; width: .48em; height: 2.5em;
+  background: #ffd978; border: .13em solid currentColor; border-radius: .2em .2em .45em .45em;
+  transform: rotate(26deg); box-shadow: inset 0 .35em #ef8ca1, inset 0 -.3em currentColor;
+}
+.activity-reaction[data-reaction="maker"] .reaction-prop {
+  display: block; top: .85em; left: 1.12em; width: .65em; height: .65em;
+  background: #9476cd; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+
+.activity-reaction[data-reaction="cheer"] { --reaction-fill: #93dfd8; --reaction-shadow: #56b9af; }
+.activity-reaction[data-reaction="cheer"] .reaction-face { inset: 1.62em 1.42em 1.08em; border-radius: 53% 48% 44% 47%; }
+.activity-reaction[data-reaction="cheer"] .reaction-eyes::before,
+.activity-reaction[data-reaction="cheer"] .reaction-eyes::after {
+  width: .72em; height: .62em; background: none; border: .16em solid currentColor; border-width: .16em 0 0;
+}
+.activity-reaction[data-reaction="cheer"] .reaction-mouth {
+  width: 1.42em; height: .84em; bottom: .85em; background: #34566a;
+  border-radius: .18em .18em .75em .75em; box-shadow: inset 0 .22em #fff8e5;
+}
+.activity-reaction[data-reaction="cheer"] .reaction-detail {
+  display: block; z-index: 2; top: 1.5em; left: 2.11em; width: 3.76em; height: .56em;
+  border: .13em solid currentColor; border-radius: .35em .35em .15em .15em;
+  background: #6c7ac0; transform: rotate(-8deg);
+}
+.activity-reaction[data-reaction="cheer"] .reaction-prop {
+  display: block; top: 1.1em; right: .56em; width: .2em; height: .64em;
+  border-radius: .2em; background: #447ca7; transform: rotate(42deg); box-shadow: 1em .65em #447ca7;
+}
+
+.activity-reaction[data-reaction="star"] { --reaction-fill: #ffcc79; --reaction-shadow: #eea265; }
+.activity-reaction[data-reaction="star"] .reaction-face { inset: 1.92em 1.45em 1.12em; }
+.activity-reaction[data-reaction="star"] .reaction-eyes::before,
+.activity-reaction[data-reaction="star"] .reaction-eyes::after {
+  width: 1.08em; height: 1.08em; left: -.06em; top: -.17em;
+  background: #a3436c;
+  clip-path: polygon(50% 0, 64% 34%, 100% 36%, 72% 60%, 82% 100%, 50% 77%, 18% 100%, 28% 60%, 0 36%, 36% 34%);
+}
+.activity-reaction[data-reaction="star"] .reaction-eyes::after { left: auto; right: -.06em; }
+.activity-reaction[data-reaction="star"] .reaction-mouth {
+  width: 1.22em; height: .7em; border-radius: .14em .14em .65em .65em;
+  background: #833953; box-shadow: inset 0 .18em #fff5d5;
+}
+.activity-reaction[data-reaction="star"] .reaction-detail {
+  display: block; z-index: 2; top: .78em; left: 2.52em; width: 2.98em; height: 1.66em;
+  background: #9e5936; transform: rotate(-8deg);
+  clip-path: polygon(0 10%, 29% 40%, 50% 0, 71% 40%, 100% 10%, 84% 100%, 16% 100%);
+}
+.activity-reaction[data-reaction="star"] .reaction-detail::before {
+  content: ''; position: absolute; inset: .29em .25em .22em; background: #fff0a9;
+  clip-path: inherit;
+}
+.activity-reaction[data-reaction="star"] .reaction-prop {
+  display: block; top: .64em; right: .56em; width: 1.02em; height: 1.02em;
+  background: #d48b35;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}

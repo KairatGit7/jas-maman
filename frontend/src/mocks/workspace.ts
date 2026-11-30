@@ -32,7 +32,7 @@ function blobs(key: string, action: 'get' | 'put' | 'delete', value?: Blob): Pro
 }
 
 export async function workspaceMock(request: ApiRequest, user: SessionUser & { email: string },
-  nameChanged: (name: string) => void, previousRequests: WorkspaceRequest[]) {
+  nameChanged: (name: string) => void, previousRequests: WorkspaceRequest[], developmentSaved: (id: string) => void) {
   if (user.role !== 'specialist') throw new ApiError(403, 'FORBIDDEN')
   const { path, method = 'GET', body, query } = request
   const [, , , resource, id, action] = path.split('/').map(decodeURIComponent)
@@ -136,6 +136,7 @@ export async function workspaceMock(request: ApiRequest, user: SessionUser & { e
         item.attachment = { name: file.name, size: file.size, mime: file.type }
       }
       write(key('development'), [item, ...records.filter(record => record.id !== item.id)])
+      developmentSaved(item.id)
       return item
     }
   }

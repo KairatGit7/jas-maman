@@ -31,6 +31,10 @@ main { padding-block: 2.5rem 4rem; }
 .intro { border-left: 4px solid var(--accent); padding: .65rem 0 .65rem clamp(1rem, 4vw, 2.5rem); }
 .intro p { margin-top: 1rem; max-width: 32ch; font-size: 1.15rem; color: var(--muted); }
 .account-header { display: grid; gap: .45rem; margin-bottom: 1.75rem; }
+.cabinet-home { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
+  margin-bottom: 12px; border: 1px solid var(--line); border-radius: .75rem; background: white;
+  font-size: 14px; font-weight: 600; text-decoration: none; }
+.cabinet-home:hover { background: var(--scrim); }
 #identity, small, .muted { color: var(--muted); }
 .tabs { display: flex; flex-wrap: wrap; gap: .35rem; }
 .tabs button { color: var(--muted); background: transparent; border: 1px solid transparent; }
