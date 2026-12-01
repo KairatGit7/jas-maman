@@ -1,3 +1,5 @@
+import ssl
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 
@@ -10,6 +12,8 @@ def make_engine(settings: Settings, *, migration: bool = False) -> Engine:
         connect_args.update(
             ssl_ca=settings.db_ssl_ca, ssl_verify_cert=True, ssl_verify_identity=True
         )
+    elif settings.db_ssl_ca_pem:
+        connect_args["ssl"] = ssl.create_default_context(cadata=settings.db_ssl_ca_pem)
     engine = create_engine(
         settings.database_url(migration), pool_pre_ping=True, pool_recycle=1800,
         connect_args=connect_args, hide_parameters=True, isolation_level="READ COMMITTED",

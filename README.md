@@ -68,6 +68,14 @@ python -m venv .venv
 - Құпиясөзді қалпына келтіру үшін `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` және `SMTP_FROM` мәндерін толтырыңыз. SMTP үшін аутентификация мен STARTTLS қолданылады.
 - `UPLOAD_DIR` мәнін статикалық каталогтан бөлек тұрақты орынға қойыңыз. Операциялық жүйеде каталогқа рұқсатты API пайдаланушысы мен сақтық көшірме операторына шектеңіз. Құжат иесіне және әкімшіге файл жүктеу API арқылы қолжетімді. Үзілістен кейін файлдар мен MySQL метадеректерінің сәйкестігін тексеруге болады. Көшірме алу кезінде жазатын процестер тоқтатылуы тиіс.
 
+## Render Free
+
+`render.yaml` defines a free Docker Web Service. It uses MySQL 8.x on an external provider such as Aiven MySQL Free. Create a database and a restricted application user with `SELECT, INSERT, UPDATE`. Use a separate database administrator or migration user to run `python -m alembic upgrade head` and `python -m app.create_admin` from a trusted machine before deploying.
+
+Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` and the provider's CA certificate text in `DB_SSL_CA_PEM` in Render. Set `GEMINI_API_KEY` there if the assistant should be available. The web service uses Render's HTTPS origin by default. For a custom domain, set `APP_ORIGIN` to its HTTPS origin.
+
+New PDFs and uploads on Render are stored in MySQL, along with the existing portfolio attachments. To move an existing installation, import its database and copy or migrate its existing filesystem files separately. Render's free service blocks the usual SMTP ports used by password recovery.
+
 ## React порталы
 
 React бастапқы коды [frontend/](frontend/) каталогында. Node.js 22.12 немесе жаңарақ нұсқасын қолданыңыз.

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -291,6 +292,9 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
         doc = Document(user_id=user.id, application_id=identifier, original_name=name,
                        storage_key=key, content_type=mime, size_bytes=size)
         try:
+            if settings.upload_storage == "database":
+                doc.content = (storage / key).read_bytes()
+                (storage / key).unlink()
             db.add(doc)
             db.flush()
             audit(db, user.id, "document_uploaded", "document", doc.id)
@@ -307,6 +311,10 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
         doc = db.get(Document, identifier)
         if doc is None or (doc.user_id != user.id and user.role != "admin"):
             raise HTTPException(404, "Құжат табылмады")
+        if doc.content is not None:
+            return Response(doc.content, media_type=doc.content_type, headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(doc.original_name, safe='')}",
+            })
         path = storage / doc.storage_key
         if path.is_symlink() or not path.is_file():
             raise HTTPException(404, "Файл табылмады")

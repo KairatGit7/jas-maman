@@ -105,6 +105,7 @@ class Document(Timestamped, Base):
     storage_key: Mapped[str] = mapped_column(String(64))
     content_type: Mapped[str] = mapped_column(String(80))
     size_bytes: Mapped[int] = mapped_column(Integer)
+    content: Mapped[bytes | None] = mapped_column(MEDIUMBLOB, deferred=True)
     application: Mapped[Application] = relationship()
 
 
@@ -225,6 +226,7 @@ class TeacherPdf(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     language: Mapped[str] = mapped_column(String(2))
     snapshot: Mapped[dict] = mapped_column(JSON)
+    content: Mapped[bytes | None] = mapped_column(MEDIUMBLOB, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=text("CURRENT_TIMESTAMP"))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
 

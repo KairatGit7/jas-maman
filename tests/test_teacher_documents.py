@@ -158,6 +158,30 @@ def test_teacher_pdf_mysql_ownership_validation_and_storage(settings, database, 
         assert client.get(STARTS).json() == []
 
 
+def test_database_pdf_survives_empty_upload_directory(settings, database, tmp_path):
+    config = settings.model_copy(update={
+        "upload_dir": tmp_path / "first", "upload_storage": "database",
+        "app_origin": "http://testserver", "cookie_secure": False,
+    })
+    with TestClient(create_app(config, portal_site=SITE)) as client:
+        _, headers = login(client)
+        result = client.post(STARTS, headers=headers, json={"fields": START_FIELDS, "language": "kk"})
+        assert result.status_code == 201, result.text
+        document_id = result.json()["id"]
+        cookies = dict(client.cookies)
+    assert not list(config.upload_dir.iterdir())
+
+    fresh = config.model_copy(update={"upload_dir": tmp_path / "second"})
+    with TestClient(create_app(fresh, portal_site=SITE), cookies=cookies) as client:
+        path = f"{STARTS}/{document_id}"
+        result = client.get(path + "/download")
+        assert result.status_code == 200 and LETTERS in read_text(result.content)[0]
+        assert client.delete(path, headers=headers).status_code == 204
+        assert client.get(path + "/download").status_code == 404
+    with Session(database) as db:
+        assert db.get(TeacherPdf, document_id).content is None
+
+
 @contextmanager
 def running_portal(origin, port, settings, directory):
     log_file = directory / "teacher-portal.log"
@@ -251,7 +275,9 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             expect(listing.get_by_text("Патч-панельді монтаждау, жалғау")).to_have_count(0)
             first.get_by_role("button", name="Жаңа жоспар", exact=True).click()
             expect(first.get_by_role("button", name="Алдын ала қарау")).to_have_count(0)
-            expect(first.get_by_role("button", name="DOCX")).to_have_count(0)
+            expect(first.locator(".teacher-document-form").get_by_role("button", name="DOCX", exact=True)).to_have_count(0)
+            templates = first.get_by_role("complementary", name="Сабақ жоспарының үлгілері")
+            expect(templates.get_by_role("listitem")).to_have_count(5)
             first.get_by_role("button", name="PDF жасау").click()
             expect(first.get_by_text("Міндетті жолдарды толтырыңыз.")).to_be_visible()
             fields = {

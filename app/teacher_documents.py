@@ -191,18 +191,21 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
         if len(content) > MAX_PDF_BYTES:
             raise PortalError(413, "PAYLOAD_TOO_LARGE")
         key = allocate_teacher_pdf_key()
+        use_database = request.app.state.settings.upload_storage == "database"
         row = TeacherPdf(owner_id=owner.id, kind=kind, title=fields["topic"], storage_key=key,
-                         size_bytes=len(content), language=data.language, snapshot=snapshot, created_at=now())
+                         size_bytes=len(content), language=data.language, snapshot=snapshot, created_at=now(),
+                         content=content if use_database else None)
         db.add(row)
         # Flush first so a rejected insert cannot leave a file behind.
         db.flush()
         record_activity(db, owner.id, "work", f"pdf:{row.id}")
-        try:
-            write_teacher_pdf(storage(request), key, content)
-        except OSError:
-            db.rollback()
-            logger.exception("Teacher PDF storage failed")
-            raise PortalError(500, "INTERNAL_ERROR") from None
+        if not use_database:
+            try:
+                write_teacher_pdf(storage(request), key, content)
+            except OSError:
+                db.rollback()
+                logger.exception("Teacher PDF storage failed")
+                raise PortalError(500, "INTERNAL_ERROR") from None
         # On ambiguous commit failure the file remains recoverable, including when MySQL did commit.
         db.commit()
         return pdf_metadata(row)
@@ -210,7 +213,11 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
     def download_pdf(identifier: UUID, request: Request, db: Session, owner: User, kind: str) -> Response:
         row = find_pdf(db, owner, identifier, kind)
         try:
-            content = read_teacher_pdf(storage(request), row.storage_key, row.size_bytes)
+            content = row.content
+            if content is None:
+                content = read_teacher_pdf(storage(request), row.storage_key, row.size_bytes)
+            elif len(content) != row.size_bytes or not content.startswith(b"%PDF-"):
+                raise ValueError("Invalid stored PDF")
         except (FileNotFoundError, ValueError):
             raise PortalError(404, "NOT_FOUND") from None
         except OSError:
@@ -224,6 +231,7 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
         row = find_pdf(db, owner, identifier, kind, lock=True)
         key = row.storage_key
         row.deleted_at = now()
+        row.content = None
         db.commit()
         # A committed tombstone immediately closes access even if disk cleanup must be retried.
         try:

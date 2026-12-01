@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: method-space
+    runtime: docker
+    plan: free
+    dockerCommand: python -m app.run_render
+    healthCheckPath: /api/health
+    envVars:
+      - key: UPLOAD_DIR
+        value: /data/uploads
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_CA_PEM
+        sync: false

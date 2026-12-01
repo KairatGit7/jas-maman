@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,9 +17,11 @@ class Settings(BaseSettings):
     db_migration_user: str = "zhas_maman_migrate"
     db_migration_password: SecretStr | None = None
     db_ssl_ca: str | None = None
+    db_ssl_ca_pem: str | None = None
     app_origin: str = "http://127.0.0.1:8000"
     cookie_secure: bool = False
     upload_dir: Path = Path("private_uploads")
+    upload_storage: Literal["filesystem", "database"] = "filesystem"
     local_mysql_home: Path | None = None
     smtp_host: str = ""
     smtp_port: int = 587
