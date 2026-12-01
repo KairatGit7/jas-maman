@@ -168,7 +168,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
 
     @app.post("/api/register", status_code=201)
     def register(data: schemas.Register, response: Response, db: Db):
-        user = User(email=data.email, password_hash=hasher.hash(data.password),
+        user = User(email=data.email.lower(), password_hash=hasher.hash(data.password),
                     profile=UserProfile(full_name=data.full_name))
         db.add(user)
         try:
@@ -182,7 +182,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
 
     @app.post("/api/login")
     def login(data: schemas.Login, response: Response, db: Db):
-        user = db.scalar(select(User).where(User.email == data.email))
+        user = db.scalar(select(User).where(User.email == data.email.lower()))
         if not password_matches(data.password, user.password_hash if user else dummy_hash) or user is None:
             raise HTTPException(401, "Email немесе құпиясөз қате")
         original_hash = user.password_hash
@@ -205,7 +205,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
         if not all((settings.smtp_host, settings.smtp_from, settings.smtp_user,
                     settings.smtp_password.get_secret_value())):
             raise HTTPException(503, "Құпиясөзді қалпына келтіру қызметі бапталмаған")
-        user = db.scalar(select(User).where(User.email == data.email).with_for_update())
+        user = db.scalar(select(User).where(User.email == data.email.lower()).with_for_update())
         if user:
             timestamp = now()
             recent = db.scalar(select(PasswordResetToken.digest).where(

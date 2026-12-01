@@ -31,7 +31,7 @@ def main() -> None:
     engine = make_engine(Settings(), migration=True)
     try:
         with Session(engine) as db, db.begin():
-            db.add(User(email=data.email, username=username, password_hash=hasher.hash(data.password),
+            db.add(User(email=data.email.lower(), username=username, password_hash=hasher.hash(data.password),
                         role="admin", profile=UserProfile(full_name=data.full_name)))
     except IntegrityError:
         parser.exit(2, "The administrator could not be created. Check for an existing account.\n")

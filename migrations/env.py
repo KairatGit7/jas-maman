@@ -1,4 +1,5 @@
 from alembic import context
+from sqlalchemy import text
 
 from app.config import Settings
 from app.db import make_engine
@@ -12,6 +13,8 @@ if context.is_offline_mode():
 else:
     engine = make_engine(settings, migration=True)
     with engine.connect() as connection:
+        context.config.attributes["tidb"] = "tidb" in connection.scalar(text("SELECT VERSION()")).lower()
+        connection.commit()
         context.configure(connection=connection, target_metadata=Base.metadata)
         with context.begin_transaction():
             context.run_migrations()

@@ -70,9 +70,9 @@ python -m venv .venv
 
 ## Render Free
 
-`render.yaml` defines a free Docker Web Service. It uses MySQL 8.x on an external provider such as Aiven MySQL Free. Create a database and a restricted application user with `SELECT, INSERT, UPDATE`. Use a separate database administrator or migration user to run `python -m alembic upgrade head` and `python -m app.create_admin` from a trusted machine before deploying.
+`render.yaml` defines a free Docker Web Service. It uses an external MySQL 8.x database or TiDB Cloud Starter in MySQL compatibility mode. Create a database and a restricted application user with `SELECT, INSERT, UPDATE`. Use a separate database administrator or migration user to run `python -m alembic upgrade head` and `python -m app.create_admin` from a trusted machine before deploying. TiDB Cloud Starter users have an instance prefix. For a TiDB migration, ensure the database has `tidb_enable_check_constraint` enabled.
 
-Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` and the provider's CA certificate text in `DB_SSL_CA_PEM` in Render. Set `GEMINI_API_KEY` there if the assistant should be available. The web service uses Render's HTTPS origin by default. For a custom domain, set `APP_ORIGIN` to its HTTPS origin.
+Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in Render. The Blueprint uses trusted system CA certificates to verify the database connection. If your provider uses its own CA, set the certificate text in `DB_SSL_CA_PEM`. Set `GEMINI_API_KEY` there if the assistant should be available. The web service uses Render's HTTPS origin by default. For a custom domain, set `APP_ORIGIN` to its HTTPS origin.
 
 New PDFs and uploads on Render are stored in MySQL, along with the existing portfolio attachments. To move an existing installation, import its database and copy or migrate its existing filesystem files separately. Render's free service blocks the usual SMTP ports used by password recovery.
 

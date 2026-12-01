@@ -144,7 +144,12 @@ CREATE INDEX ix_document_reviews_reviewer_id ON document_reviews (reviewer_id);
 
 
 def upgrade():
-    for statement in DDL.split(";"):
+    ddl = DDL
+    if op.get_context().config.attributes.get("tidb"):
+        # TiDB lacks the accent-sensitive, case-insensitive MySQL collation.
+        # The application normalizes email case before storing or looking it up.
+        ddl = ddl.replace("utf8mb4_0900_as_ci", "utf8mb4_bin")
+    for statement in ddl.split(";"):
         if statement.strip():
             op.execute(statement.strip())
 

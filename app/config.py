@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     db_migration_password: SecretStr | None = None
     db_ssl_ca: str | None = None
     db_ssl_ca_pem: str | None = None
+    db_ssl_system_ca: bool = False
     app_origin: str = "http://127.0.0.1:8000"
     cookie_secure: bool = False
     upload_dir: Path = Path("private_uploads")

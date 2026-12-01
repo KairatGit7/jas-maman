@@ -14,6 +14,8 @@ def make_engine(settings: Settings, *, migration: bool = False) -> Engine:
         )
     elif settings.db_ssl_ca_pem:
         connect_args["ssl"] = ssl.create_default_context(cadata=settings.db_ssl_ca_pem)
+    elif settings.db_ssl_system_ca:
+        connect_args["ssl"] = ssl.create_default_context()
     engine = create_engine(
         settings.database_url(migration), pool_pre_ping=True, pool_recycle=1800,
         connect_args=connect_args, hide_parameters=True, isolation_level="READ COMMITTED",
@@ -24,8 +26,11 @@ def make_engine(settings: Settings, *, migration: bool = False) -> Engine:
         with connection.cursor() as cursor:
             cursor.execute("SELECT VERSION(), @@version_comment")
             version, comment = cursor.fetchone()
-            if not version.startswith("8.") or "mariadb" in (version + comment).lower():
-                raise RuntimeError("MySQL 8.x is required")
+            server = f"{version} {comment}".lower()
+            if not version.startswith("8.") or "mariadb" in server:
+                raise RuntimeError("MySQL 8.x or TiDB with MySQL 8 compatibility is required")
+            if "tidb" in server:
+                cursor.execute("SET SESSION tidb_txn_mode = 'pessimistic'")
             cursor.execute("SET time_zone = '+00:00'")
 
     return engine
