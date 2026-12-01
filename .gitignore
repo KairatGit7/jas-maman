@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+/.runtime/
+__pycache__/
+.pytest_cache/
+private_uploads/
+backups/
+Jas-Maman-demo-win-x64/node.exe
+Jas-Maman-demo-win-x64/scripts/gemini.key
+/runtime/*.exe
+/runtime/*.zip
+/runtime/wheels/

@@ -1,0 +1,214 @@
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import time
+from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
+
+import httpx
+import pytest
+from playwright.sync_api import expect, sync_playwright
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth import digest, hasher, now
+from app.models import AuditLog, PasswordResetToken, ServiceRequest, User, UserProfile
+from test_mysql import PASSWORD, database, settings  # Shared isolated MySQL fixtures.
+
+
+def test_packaged_site_uses_mysql(settings, database, tmp_path):
+    suffix = uuid4().hex[:12]
+    username = f"specialist-{suffix}"
+    email = f"{username}@example.com"
+    fullname = "Әсел Нұрланқызы"
+    password = "құпиям"
+    admin_name = f"portal-admin-{suffix}"
+    with Session(database) as db, db.begin():
+        db.add(User(email=f"{admin_name}@example.com", username=admin_name, role="admin",
+                    password_hash=hasher.hash(PASSWORD), profile=UserProfile(full_name="Сынақ әкімшісі")))
+
+    with socket.socket() as socket_probe:
+        socket_probe.bind(("127.0.0.1", 0))
+        port = socket_probe.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    log_file = tmp_path / "portal.log"
+    env = {
+        **os.environ, "DB_HOST": settings.db_host, "DB_PORT": str(settings.db_port),
+        "DB_NAME": settings.db_name, "DB_USER": settings.db_user, "COOKIE_SECURE": "false",
+        "DB_PASSWORD": settings.db_password.get_secret_value(), "APP_ORIGIN": origin,
+        "UPLOAD_DIR": str(tmp_path / "private_uploads"),
+    }
+
+    def stop(process):
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=15)
+
+    def start():
+        with log_file.open("ab") as log:
+            process = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "app.main:create_portal_app", "--factory",
+                 "--host", "127.0.0.1", "--port", str(port)],
+                cwd=Path(__file__).resolve().parents[1], env=env, stdout=log, stderr=log,
+            )
+        for _ in range(100):
+            if process.poll() is not None:
+                break
+            try:
+                if httpx.get(origin + "/api/health", timeout=1).status_code == 200:
+                    return process
+            except httpx.RequestError:
+                pass
+            time.sleep(.1)
+        stop(process)
+        pytest.fail(log_file.read_text(encoding="utf-8", errors="replace"))
+
+    def login(page, identifier, secret=PASSWORD):
+        page.locator('[name="identifier"]').fill(identifier)
+        page.locator('[name="password"]').fill(secret)
+        with page.expect_response(lambda response: response.url.endswith("/api/auth/login")) as result:
+            page.locator('form button[type="submit"]').click()
+        assert result.value.status == 200, result.value.text()
+        return result.value.headers["x-csrf-token"]
+
+    process = start()
+    try:
+        with sync_playwright() as playwright:
+            channel = os.environ.get("ZHAS_BROWSER_CHANNEL")
+            browser = playwright.chromium.launch(**({"channel": channel} if channel else {}))
+            specialist = browser.new_page()
+            failures = []
+            requests = []
+            specialist.on("pageerror", lambda error: failures.append(str(error)))
+            specialist.on("request", lambda request: requests.append(request.url))
+            specialist.goto(origin + "/register")
+            specialist.locator('[name="fullName"]').fill(fullname)
+            specialist.locator('[name="email"]').fill(email)
+            specialist.locator('[name="username"]').fill(username)
+            specialist.locator('[name="password"]').fill(password)
+            specialist.locator('input[type="password"]').last.fill(password)
+            with specialist.expect_response(lambda response: response.url.endswith("/api/auth/register")) as registered:
+                specialist.locator('form button[type="submit"]').click()
+            assert registered.value.status == 201, registered.value.text()
+            user = registered.value.json()
+            assert user["role"] == "specialist"
+            specialist.wait_for_url(origin + "/")
+            specialist_csrf = login(specialist, username, password)
+            specialist.wait_for_url(origin + "/dashboard")
+            expect(specialist.get_by_role("heading", level=1)).to_contain_text(fullname.split()[0])
+            assert not any("adapter-" in url for url in requests)
+            assert not specialist.evaluate("sessionStorage.length")
+            assert specialist.request.get(origin + "/api/admin/users").status == 403
+
+            expect(specialist.locator('a[href="/cabinet"]')).to_have_count(0)
+            specialist.goto(origin + "/cabinet")
+            specialist.wait_for_url(origin + "/dashboard")
+            assert specialist.request.get(origin + "/cabinet-assets/index.html").status == 404
+            legacy_request = specialist.request.post(origin + "/api/service-requests", data={"kind": "planning"},
+                                                      headers={"Origin": origin, "X-CSRF-Token": specialist_csrf})
+            assert legacy_request.status == 201
+
+            admin = browser.new_page(viewport={"width": 1440, "height": 900})
+            admin.on("pageerror", lambda error: failures.append(str(error)))
+            admin.goto(origin)
+            with admin.expect_response(lambda response: "/api/admin/statistics?" in response.url) as stats:
+                csrf = login(admin, admin_name)
+            admin.wait_for_url(re.compile(re.escape(origin) + r"/admin(?:/.*)?$"))
+            assert stats.value.status == 200, stats.value.text()
+            values = stats.value.json()
+            assert values["totalRequests"] >= 1
+            assert len(values["points"]) == 7 and values["points"][-1]["count"] >= 1
+            assert admin.request.get(origin + "/api/admin/statistics/top-users").status == 200
+            assert admin.request.get(origin + "/api/specialist/lesson-pdfs").status == 403
+            listing = admin.request.get(origin + f"/api/admin/users?q={username}&sort=activity").json()
+            assert [item["id"] for item in listing["items"]] == [user["id"]]
+            assert "email" not in listing["items"][0] and listing["items"][0]["requestCount"] == 1
+            detail = origin + f'/api/admin/users/{user["id"]}'
+            history = admin.request.get(detail + "/requests").json()
+            assert history["total"] == 1 and history["items"][0]["kind"] == "planning"
+            assert admin.request.get(origin + "/api/admin/requests").json()["total"] >= 1
+            headers = {"Origin": origin, "X-CSRF-Token": csrf}
+            question = "Сабақ жоспарына бағалау өлшемін қалай қосамын?"
+            specialist.goto(origin + "/dashboard?section=support")
+            request_form = specialist.locator("#support-request")
+            request_form.locator('[name="message"]').fill(question)
+            with specialist.expect_response(lambda response: response.url.endswith("/api/specialist/requests")) as submitted:
+                request_form.get_by_role("button", name="Сұрау жіберу").click()
+            assert submitted.value.status == 201
+            request_id = submitted.value.json()["id"]
+            reply_url = origin + f"/api/admin/requests/{request_id}/reply"
+            reply_text = "Сабақ жоспарына бағалау өлшемдерін қосыңыз."
+            assert specialist.request.put(reply_url, data={"message": reply_text},
+                                          headers={"Origin": origin, "X-CSRF-Token": specialist_csrf}).status == 403
+            assert admin.request.put(reply_url, data={"message": reply_text}).status == 403
+            assert admin.request.put(reply_url, data={"message": "  "}, headers=headers).status == 422
+            admin.goto(origin + "/admin/requests")
+            admin.get_by_role("listitem").filter(has_text=question).get_by_role("button", name="Жауап беру").click()
+            dialog = admin.get_by_role("dialog")
+            dialog.get_by_label("Әдіскердің жауабы").fill(reply_text)
+            dialog.get_by_role("button", name="Жауапты жіберу").click()
+            expect(admin.get_by_text(reply_text, exact=True)).to_be_visible()
+            reply = admin.request.put(reply_url, data={"message": reply_text}, headers=headers)
+            assert reply.status == 200 and reply.json()["status"] == "closed"
+            assert reply.json()["reply"]["message"] == reply_text
+            assert admin.request.put(reply_url, data={"message": "Басқа жауап"}, headers=headers).status == 409
+
+            specialist.goto(origin + "/dashboard?section=personal")
+            expect(specialist.get_by_text(reply_text, exact=True)).to_be_visible()
+
+            assert admin.request.patch(detail + "/status", data={"status": "blocked"}).status == 403
+            blocked = admin.request.patch(detail + "/status", data={"status": "blocked"}, headers=headers)
+            assert blocked.status == 200 and blocked.json()["status"] == "blocked"
+            assert specialist.request.get(origin + "/api/auth/me").status == 401
+            stop(process)
+            process = start()
+            assert admin.request.get(detail).json()["status"] == "blocked"
+            assert admin.request.get(detail + "/requests").json()["items"][0]["reply"]["message"] == reply_text
+            response = admin.request.patch(detail + "/status", data={"status": "active"}, headers=headers)
+            assert response.status == 200, response.text()
+            specialist.goto(origin)
+            login(specialist, email, password)
+            specialist.wait_for_url(origin + "/dashboard")
+            admin.goto(origin + "/admin/settings")
+            expect(admin.locator('a[href="/cabinet"]')).to_have_count(0)
+
+            token = secrets.token_urlsafe(32)
+            with Session(database) as db, db.begin():
+                owner_id = db.scalar(select(User.id).where(User.username == username))
+                db.add(PasswordResetToken(digest=digest(token), user_id=owner_id, expires_at=now() + timedelta(minutes=30)))
+            recovery = browser.new_page()
+            recovery.goto(origin)
+            recovery.get_by_role("link", name="Құпиясөзді ұмыттыңыз ба?").click()
+            expect(recovery.get_by_role("heading", name="Құпиясөзді қалпына келтіру")).to_be_visible()
+            recovery.goto(origin + f"/cabinet#reset={token}")
+            expect(recovery.get_by_role("heading", name="Жаңа құпиясөз")).to_be_visible()
+            expect(recovery).to_have_url(origin + "/reset-password")
+            new_password = "New lesson password"
+            recovery.locator('[name="password"]').fill(new_password)
+            recovery.get_by_role("button", name="Құпиясөзді өзгерту").click()
+            expect(recovery.get_by_text("Құпиясөз өзгертілді. Жаңа құпиясөзбен кіріңіз.")).to_be_visible()
+            recovery.get_by_role("link", name="Кіру бетіне оралу").click()
+            login(recovery, username, new_password)
+            recovery.wait_for_url(origin + "/dashboard")
+            assert not failures, failures
+
+    finally:
+        stop(process)
+
+    with Session(database) as db:
+        stored = db.scalar(select(User).where(User.username == username))
+        assert stored.public_id == user["id"] and stored.status == "active"
+        service_request = db.scalar(select(ServiceRequest).where(ServiceRequest.public_id == request_id))
+        assert service_request.user_id == stored.id and service_request.reply_message == reply_text
+        reply_audit = db.scalars(select(AuditLog.action).where(
+            AuditLog.subject_type == "service_request", AuditLog.subject_id == service_request.id
+        )).all()
+        assert reply_audit == ["request_replied"]
+        audit = db.scalars(select(AuditLog.action).where(
+            AuditLog.subject_type == "user", AuditLog.subject_id == stored.id
+        ).order_by(AuditLog.id)).all()
+        assert audit == ["specialist_blocked", "specialist_active", "password_reset"]

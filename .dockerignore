@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+!Jas-Maman-demo-win-x64/
+!Jas-Maman-demo-win-x64/site/
+!Jas-Maman-demo-win-x64/site/**
+**/__pycache__/
