@@ -172,6 +172,12 @@
   border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; }
 .process-diagram li::before { content: counter(step); color: var(--accent); font-weight: 650; }
 .lesson-fields { min-width: 0; }
+.lesson-stage-scroll { min-width: 0; overflow-x: auto; }
+.lesson-stage-table { width: 100%; min-width: 660px; table-layout: fixed; border-collapse: collapse; }
+.lesson-stage-table :is(th, td) { padding: 8px; border: 1px solid var(--line); text-align: start; vertical-align: top; }
+.lesson-stage-table th { background: var(--subtle); font-size: 13px; }
+.lesson-stage-table textarea { display: block; }
+.lesson-stage-table .icon-button { width: 32px; height: 32px; margin-top: 4px; }
 .lesson-date-field { display: grid; gap: 4px; min-width: 0; }
 .lesson-date-controls { position: relative; display: flex; align-items: center; gap: 6px; }
 .lesson-date-controls input.lesson-date-picker { position: absolute; inset-inline-end: 0; width: 1px; padding: 0; opacity: 0; pointer-events: none; }

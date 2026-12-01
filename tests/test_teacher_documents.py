@@ -222,6 +222,10 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             expect(teacher_name).to_have_attribute("placeholder", NAME)
             course_group = first.get_by_label("Курс, топ", exact=True)
             expect(course_group).to_have_count(1)
+            stage_table = first.get_by_role("table", name="Сабақ кезеңдері")
+            stage_columns = ("Сабақ кезеңдері", "Жоспарланған іс-әрекет",
+                             "Оқытушының іс-әрекеті", "Студенттің іс-әрекеті", "Бағалау")
+            expect(stage_table.get_by_role("columnheader")).to_have_text(list(stage_columns))
             for heading in ("Курс", "Топ"):
                 expect(first.get_by_label(heading, exact=True)).to_have_count(0)
             for heading in ("Мақсаттар мен ресурстар", "Сабақ барысы", "Бағалау және қорытынды"):
@@ -259,6 +263,12 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             for label, value in fields.items():
                 first.get_by_label(label, exact=True).fill(value)
             first.get_by_label("Ресурстар", exact=True).fill("Оқу құралы")
+            stage_values = ("Кіріспе", "Құралдарды дайындау", "Жалғауды көрсету", "Кабельді жалғау", "Тестермен тексеру")
+            for label, value in zip(stage_columns, stage_values):
+                stage_table.get_by_label(f"{label} · 1", exact=True).fill(value)
+            first.get_by_role("button", name="Кезең қосу").click()
+            expect(stage_table.get_by_label("Сабақ кезеңдері · 2")).to_be_visible()
+            stage_table.get_by_role("button", name="Кезеңді жою · 2").click()
             date_field = first.get_by_label("Күні", exact=True)
             expect(date_field).to_have_attribute("placeholder", "КК.АА.ЖЖЖЖ")
             date_field.fill("30.02.2026")
@@ -271,6 +281,7 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             first.reload()
             expect(date_field).to_have_value("25.11.2026")
             expect(course_group).to_have_value("2-курс, Т-21")
+            expect(stage_table.get_by_label("Жоспарланған іс-әрекет · 1")).to_have_value("Құралдарды дайындау")
             first.get_by_role("button", name="PDF жасау").click()
             listing = first.locator(".teacher-pdf-list")
             expect(listing.get_by_text(lesson_title, exact=True)).to_be_visible()
@@ -279,6 +290,7 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
                 listing.get_by_role("button", name="PDF жүктеп алу").click()
             words = read_text(Path(download.value.path()).read_bytes())[0]
             assert NAME in words and "25.11.2026" in words and "2-курс, Т-21" in words
+            assert all(text in " ".join(words.split()) for text in (*stage_columns, *stage_values))
 
             expect(first.locator('nav a[href*="lesson-start"]')).to_have_count(0)
             first.goto(origin + "/dashboard?section=lesson-start")

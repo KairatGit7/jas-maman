@@ -1,5 +1,5 @@
 import type { Message } from '../../i18n/preferences'
-import type { LessonDraft, LessonFields } from '../../types/workspace'
+import type { LessonDraft, LessonFields, Stage } from '../../types/workspace'
 
 export const identityFields = [
   ['discipline', 'lessonDiscipline'], ['topic', 'lessonTopic'], ['lessonType', 'lessonType'],
@@ -9,13 +9,22 @@ export const contentFields = [
   ['goals', 'goals', true], ['assessment', 'assessmentCriteria', false], ['values', 'lessonValues', false],
   ['outcomes', 'outcomes', true], ['resources', 'lessonResources', true],
 ] as const
+export const stageColumns = [
+  ['name', 'lessonStage'], ['planned', 'plannedActivity'], ['teacher', 'teacherActions'],
+  ['learner', 'learnerActions'], ['assessment', 'stageAssessment'],
+] as const
+
+export const newStage = (): Stage => ({ name: '', planned: '', teacher: '', learner: '', assessment: '', resources: '' })
+export const enteredStages = (stages: Stage[]) => stages.filter(stage =>
+  stage.minutes != null || stage.resources.trim() || stageColumns.some(([key]) => stage[key]?.trim()))
+
 export const newLesson = (): LessonDraft => ({
   template: 'tvet',
   fields: {
     organization: '', teacherName: '', attendance: '', discipline: '', topic: '', course: '', group: '', courseGroup: '', date: '',
     lessonType: '', goals: '', assessment: '', values: '', outcomes: '', resources: '', skills: '', reflection: '', homework: '',
   },
-  stages: [],
+  stages: [newStage()],
 })
 
 export function patchPanelExample(): LessonDraft {

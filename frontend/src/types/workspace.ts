@@ -15,7 +15,8 @@ export interface WorkspaceProfile extends ProfileFields {
 
 export interface Stage {
   name: string
-  minutes: number
+  planned?: string
+  minutes?: number | null
   teacher: string
   learner: string
   assessment: string
@@ -47,6 +48,7 @@ export interface LessonDraft {
   template: 'tvet' | 'extended'
 }
 export interface LessonPlan extends LessonDraft { id: string; updatedAt: string }
+export interface LessonTemplate { id: string; name: string }
 
 export interface TeacherPdf {
   id: string

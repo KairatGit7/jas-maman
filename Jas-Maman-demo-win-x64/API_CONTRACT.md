@@ -66,6 +66,8 @@ FastAPI обслуживает `/api/specialist/plans` и маршруты пе�
 | GET / POST | `/api/specialist/plans` | Список черновиков и создание нового черновика. |
 | PATCH | `/api/specialist/plans/{id}` | Обновить черновик, включая шаблон, поля и этапы. |
 | GET / POST | `/api/specialist/lesson-pdfs` | Личные PDF планов занятий и создание PDF. |
+| GET | `/api/specialist/lesson-templates` | Список образцов Word для преподавателей. |
+| GET | `/api/specialist/lesson-templates/{identifier}/download` | Скачать исходный файл DOCX по идентификатору образца. |
 | GET / POST | `/api/specialist/lesson-start-pdfs` | Личные PDF листов начала занятия и создание PDF. |
 | GET | `/api/specialist/{lesson-pdfs или lesson-start-pdfs}/{id}/download` | Скачать PDF по UUID. |
 | DELETE | `/api/specialist/{lesson-pdfs или lesson-start-pdfs}/{id}` | Удалить PDF по UUID. |

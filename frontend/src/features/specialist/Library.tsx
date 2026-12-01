@@ -10,7 +10,7 @@ import type { RegulatoryDocument, ResourceKind } from '../../types/workspace'
 import { mergeDocuments, officialLink } from './catalog'
 import { faqMaterials } from './faq'
 import { workspaceUrl } from './navigation'
-import { ActionFeedback, PageHeading, ResourceFeedback, SectionTabs, useWorkspaceAction } from './shared'
+import { ActionFeedback, PageHeading, ResourceFeedback, useWorkspaceAction } from './shared'
 
 export function useSavedItems() {
   const saved = useResource(workspaceService.saved)
@@ -43,12 +43,10 @@ export function DocumentLibrary() {
   const catalog = useResource(workspaceService.documents)
   const collection = useSavedItems()
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<'all' | RegulatoryDocument['kind'] | 'featured'>('all')
   const [year, setYear] = useState('')
   const [params, setParams] = useSearchParams()
   const documents = mergeDocuments(catalog.data)
-  const featured = documents.filter(item => item.kind === 'order' && item.featuredSlot !== undefined)
-    .sort((left, right) => left.featuredSlot! - right.featuredSlot!)
+  const orders = documents.filter(item => item.kind === 'order')
   const selected = documents.find(item => item.id === params.get('item'))
   const selectedId = selected?.id
   useEffect(() => {
@@ -58,11 +56,10 @@ export function DocumentLibrary() {
     setParams(id ? { section: 'documents', item: id } : { section: 'documents' }, { replace: true })
   }
   const [onlySaved, setOnlySaved] = useState(false)
-  const years = [...new Set(documents.map(item => item.adoptedAt.slice(0, 4)))].sort().reverse()
+  const years = [...new Set(orders.map(item => item.adoptedAt.slice(0, 4)))].sort().reverse()
   const needle = query.trim().toLocaleLowerCase()
   const numberQuery = needle.startsWith('№') ? needle.slice(1).trim() : undefined
-  const matches = (category === 'featured' ? featured : documents).filter(item => {
-    if (category !== 'all' && category !== 'featured' && item.kind !== category) return false
+  const matches = orders.filter(item => {
     if (year && !item.adoptedAt.startsWith(year)) return false
     if (onlySaved && !collection.contains('document', item.id)) return false
     if (numberQuery) return item.number.toLocaleLowerCase().split(' / ').some(n => n.startsWith(numberQuery))
@@ -72,7 +69,8 @@ export function DocumentLibrary() {
 
   return <div className="workspace-stack">
     <PageHeading title="regulations" detail="regIntro" />
-    <section className="panel workspace-panel">
+    <section className="panel workspace-panel workspace-stack" aria-labelledby="regulatory-orders-heading">
+      <div className="workspace-section-heading"><h2 id="regulatory-orders-heading">{t('order')}</h2></div>
       <div className="workspace-tools">
         <SearchBox label={t('regSearch')} value={query} onChange={setQuery} />
         <label>{t('adoptionYear')} <select value={year} onChange={event => setYear(event.target.value)}>
@@ -81,10 +79,6 @@ export function DocumentLibrary() {
         </select></label>
         <label className="check-field"><input type="checkbox" checked={onlySaved} onChange={event => setOnlySaved(event.target.checked)} />{t('onlySaved')}</label>
       </div>
-      <SectionTabs label="regulations" active={category} onChange={setCategory} items={[
-        { value: 'all', label: 'all' }, { value: 'order', label: 'order' }, { value: 'law', label: 'law' }, { value: 'resolution', label: 'resolution' }, { value: 'constitution', label: 'constitution' },
-        ...(featured.length ? [{ value: 'featured', label: 'curatedOrders' } as const] : []),
-      ]} />
       {catalog.error ? <Notice>{t('regCatalogUnavailable')}</Notice> : null}
       {collection.saved.error ? <ResourceFeedback resource={collection.saved} /> : null}
       <ActionFeedback action={collection.action} />
@@ -109,7 +103,7 @@ export function DocumentLibrary() {
           })}</tbody>
         </table>
       </div>}
-      {!matches.length && <p className="empty">{t(category === 'featured' && !featured.length ? 'curatorsPending' : 'emptyResults')}</p>}
+      {!matches.length && <p className="empty">{t('emptyResults')}</p>}
     </section>
     {selected && <DocumentDetail document={selected} close={() => open()} />}
   </div>

@@ -12,7 +12,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import CondPageBreak, LongTable, Paragraph, SimpleDocTemplate, TableStyle
+from reportlab.platypus import CondPageBreak, LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 FONT_DIR = Path(__file__).with_name("fonts")
 LABELS = {
@@ -24,9 +24,10 @@ LABELS = {
         "attendance": "Қатысқандар", "lessonDiscipline": "Модуль / пән атауы", "lessonType": "Сабақтың типі",
         "goals": "Сабақтың мақсаты, міндеттері", "assessmentCriteria": "Бағалау өлшемдері",
         "values": "Құндылықтарды қалыптастыру", "outcomes": "Күтілетін нәтиже",
-        "lessonResources": "Ресурстар", "resources": "Қажетті ресурстар", "stages": "Сабақ барысы",
-        "name": "Кезең", "details": "Мазмұны", "minutes": "мин", "teacherAction": "Оқытушының әрекеті",
-        "learner": "Білім алушының әрекеті", "assessment": "Бағалау", "skills": "Қалыптасатын құзыреттер",
+        "lessonResources": "Ресурстар", "resources": "Қажетті ресурстар",
+        "name": "Сабақ кезеңдері", "planned": "Жоспарланған іс-әрекет", "minutes": "мин",
+        "teacherAction": "Оқытушының іс-әрекеті",
+        "learner": "Студенттің іс-әрекеті", "assessment": "Бағалау", "skills": "Қалыптасатын құзыреттер",
         "reflection": "Рефлексия", "homework": "Үй тапсырмасы", "opening": "Сабақтың басталуы",
         "notes": "Ескертулер",
     },
@@ -38,9 +39,10 @@ LABELS = {
         "attendance": "Присутствовали", "lessonDiscipline": "Название модуля / дисциплины",
         "goals": "Цели и задачи занятия", "assessmentCriteria": "Критерии оценивания",
         "values": "Формирование ценностей", "lessonResources": "Ресурсы",
-        "outcomes": "Ожидаемые результаты", "resources": "Необходимые ресурсы", "stages": "Ход занятия",
-        "name": "Этап", "details": "Содержание", "minutes": "мин", "teacherAction": "Действия преподавателя",
-        "learner": "Действия обучающегося", "assessment": "Оценивание", "skills": "Формируемые компетенции",
+        "outcomes": "Ожидаемые результаты", "resources": "Необходимые ресурсы",
+        "name": "Этапы занятия", "planned": "Запланированная деятельность", "minutes": "мин",
+        "teacherAction": "Действия преподавателя",
+        "learner": "Действия студента", "assessment": "Оценивание", "skills": "Формируемые компетенции",
         "reflection": "Рефлексия", "homework": "Домашнее задание", "opening": "Начало занятия",
         "notes": "Примечания",
     },
@@ -80,7 +82,7 @@ def render_teacher_pdf(kind: str, language: str, teacher: str, snapshot: dict) -
     def p(value, style=body_style):
         return Paragraph(paragraph_markup(value), style)
 
-    def table(rows, widths, repeat=0, section_rows=()):
+    def table(rows, widths, repeat=0):
         styles = [
             ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), .45, grid),
             ("LEFTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
@@ -88,8 +90,6 @@ def render_teacher_pdf(kind: str, language: str, teacher: str, snapshot: dict) -
         ]
         if repeat:
             styles.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2f7")))
-        for index in section_rows:
-            styles.append(("BACKGROUND", (0, index), (-1, index), colors.HexColor("#f4f6f9")))
         return LongTable(rows, colWidths=[(doc.width - 12) * width for width in widths], repeatRows=repeat,
                          splitInRow=1, hAlign="LEFT", style=TableStyle(styles))
 
@@ -117,18 +117,16 @@ def render_teacher_pdf(kind: str, language: str, teacher: str, snapshot: dict) -
                            ("outcomes", "outcomes"), ("resources", "lessonResources")):
             body.extend(section(label, fields.get(key, "")))
     if kind == "lesson" and snapshot["stages"]:
-        body.extend([CondPageBreak(98), p(labels["stages"], heading)])
-        rows = [[p(labels[key], cell_title) for key in ("name", "details")]]
-        section_rows = []
-        stage_details = (("teacher", "teacherAction"), ("learner", "learner"),
-                         ("assessment", "assessment"), ("resources", "resources"))
+        rows = [[p(labels[key], cell_title) for key in ("name", "planned", "teacherAction", "learner", "assessment")]]
         for stage in snapshot["stages"]:
-            section_rows.append(len(rows))
-            rows.append([p(f'{stage["minutes"]} {labels["minutes"]}', cell_title), p(stage["name"], cell_title)])
-            for key, label in stage_details:
-                if stage[key]:
-                    rows.append([p(labels[label], cell), p(stage[key], cell)])
-        body.append(table(rows, (.27, .73), repeat=1, section_rows=section_rows))
+            name = stage["name"]
+            if stage.get("minutes") is not None:
+                name = f'{name}\n{stage["minutes"]} {labels["minutes"]}'
+            planned = stage.get("planned", "")
+            if stage.get("resources"):
+                planned = "\n".join(filter(None, (planned, f'{labels["resources"]}: {stage["resources"]}')))
+            rows.append([p(value, cell) for value in (name, planned, stage["teacher"], stage["learner"], stage["assessment"])])
+        body.extend([CondPageBreak(90), Spacer(1, 12), table(rows, (.16, .225, .225, .225, .165), repeat=1)])
     extras = ("skills", "reflection", "homework") if kind == "lesson" else ("discipline", "opening", "resources", "notes")
     for key in extras:
         if fields.get(key):

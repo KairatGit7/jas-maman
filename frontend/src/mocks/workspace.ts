@@ -106,7 +106,8 @@ export async function workspaceMock(request: ApiRequest, user: SessionUser & { e
       const { stages, fields, template } = body as LessonDraft
       valid(['tvet', 'extended'].includes(template) && fields.topic.trim().length >= 2 &&
         Object.values(fields).every(value => typeof value === 'string' && value.length <= 4000) &&
-        stages.length <= 30 && stages.every(stage => Number.isInteger(stage.minutes) && stage.minutes >= 1 && stage.minutes <= 480))
+        stages.length <= 30 && stages.every(stage => stage.minutes == null ||
+          (Number.isInteger(stage.minutes) && stage.minutes >= 1 && stage.minutes <= 480)))
       const item: LessonPlan = { fields, stages, template, id: id || crypto.randomUUID(), updatedAt }
       write(key('plans'), [item, ...records.filter(record => record.id !== item.id)])
       return item

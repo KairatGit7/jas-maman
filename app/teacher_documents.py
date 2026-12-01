@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,6 +24,15 @@ logger = logging.getLogger(__name__)
 MAX_DOCUMENT_BODY = 512 * 1024
 MAX_PDF_BYTES = 8 * 1024 * 1024
 RENDER_LOCK = Lock()
+LESSON_TEMPLATE_DIR = Path(__file__).with_name("lesson_templates")
+LESSON_TEMPLATES = {
+    "technology-card": "10-11 тех карта.docx",
+    "open-lesson-ret-61b": "Ашық сабақ RET-61b .docx",
+    "lesson-10-11": "10, 11.docx",
+    "methodological-guide": "2026-2027_ОӘҰ_қазақша++ (1).docx",
+    "lesson-plan": "САБАҚ жоспар дұрыс.docx",
+}
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 DocumentKind = Literal["lesson", "start"]
 Language = Literal["kk", "ru"]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
@@ -49,7 +59,8 @@ class Form(BaseModel):
 
 class Stage(Form):
     name: Short
-    minutes: Annotated[int, Field(strict=True, ge=1, le=480)]
+    planned: StageText = ""
+    minutes: Annotated[int, Field(strict=True, ge=1, le=480)] | None = None
     teacher: StageText
     learner: StageText
     assessment: StageText
@@ -121,6 +132,17 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
         return user
 
     Teacher = Annotated[User, Depends(teacher_only)]
+
+    @router.get("/specialist/lesson-templates")
+    def lesson_templates(_teacher: Teacher):
+        return [{"id": identifier, "name": name} for identifier, name in LESSON_TEMPLATES.items()]
+
+    @router.get("/specialist/lesson-templates/{identifier}/download")
+    def download_lesson_template(identifier: str, _teacher: Teacher):
+        name = LESSON_TEMPLATES.get(identifier)
+        if not name or not (file := LESSON_TEMPLATE_DIR / name).is_file():
+            raise PortalError(404, "NOT_FOUND")
+        return FileResponse(file, media_type=DOCX, filename=name)
 
     def storage(request: Request) -> Path:
         return request.app.state.settings.upload_dir.resolve()

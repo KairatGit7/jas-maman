@@ -1,14 +1,15 @@
-import { FileText, Plus, Save } from 'lucide-react'
+import { FileText, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { workspaceService } from '../../services/workspace'
-import type { LessonDraft, LessonFields, LessonPlan } from '../../types/workspace'
+import type { LessonDraft, LessonFields, LessonPlan, Stage } from '../../types/workspace'
 import { useSession } from '../auth/session'
 import { officialLink, regulatoryDocuments } from './catalog'
 import { formatLessonDate, LessonDateField, parseLessonDate } from './LessonDateField'
-import { contentFields, identityFields, newLesson, patchPanelExample } from './lesson-format'
+import { LessonTemplates } from './LessonTemplates'
+import { contentFields, enteredStages, identityFields, newLesson, newStage, patchPanelExample, stageColumns } from './lesson-format'
 import { ActionFeedback, PageHeading, ResourceFeedback, useWorkspaceAction } from './shared'
 import { TeacherPdfList, useTeacherPdfs } from './TeacherPdfs'
 
@@ -17,7 +18,7 @@ function editableDraft(plan: LessonPlan): LessonDraft {
   for (const key of Object.keys(fields) as (keyof LessonFields)[]) fields[key] = plan.fields[key] ?? ''
   fields.date = formatLessonDate(fields.date)
   fields.courseGroup ||= [fields.course, fields.group].filter(Boolean).join(', ')
-  return { fields, stages: plan.stages, template: plan.template }
+  return { fields, stages: plan.stages.length ? plan.stages : [newStage()], template: plan.template }
 }
 
 export function LessonPage() {
@@ -51,6 +52,11 @@ export function LessonPage() {
     edit({ ...draft, fields: { ...draft.fields, [key]: value } })
   }
 
+  function changeStage(index: number, key: typeof stageColumns[number][0], value: string) {
+    const stages = draft.stages.map((stage, at): Stage => at === index ? { ...stage, [key]: value } : stage)
+    edit({ ...draft, stages })
+  }
+
   function choose(plan?: LessonPlan, freshDraft = newLesson()) {
     if (dirty && !window.confirm(t('planLocalChanges'))) return
     loaded.current = plan?.id ?? null
@@ -64,7 +70,7 @@ export function LessonPage() {
     if (!draft.fields.topic.trim()) { action.setProblem('planTitleRequired'); return }
     const date = parseLessonDate(draft.fields.date)
     if (date === null) { action.setProblem('invalidLessonDate'); return }
-    const snapshot = { ...draft, fields: { ...draft.fields, date } }
+    const snapshot = { ...draft, fields: { ...draft.fields, date }, stages: enteredStages(draft.stages) }
     const result = await action.act(() => workspaceService.savePlan(snapshot, loaded.current ?? undefined), 'planSaved')
     if (result) {
       loaded.current = result.value.id
@@ -79,11 +85,12 @@ export function LessonPage() {
     if (date === null) { action.setProblem('invalidLessonDate'); return }
     const required = ['date', 'courseGroup', ...identityFields.map(([key]) => key),
       ...contentFields.filter(([, , required]) => required).map(([key]) => key)] as const
-    if (required.some(key => !draft.fields[key].trim())) {
+    const stages = enteredStages(draft.stages)
+    if (required.some(key => !draft.fields[key].trim()) || stages.some(stage => !stage.name.trim())) {
       action.setProblem('pdfRequired')
       return
     }
-    const snapshot = { ...draft, fields: { ...draft.fields, date }, stages: [] }
+    const snapshot = { ...draft, fields: { ...draft.fields, date }, stages }
     const result = await action.act(() => workspaceService.createLessonPdf(snapshot, lang), 'pdfCreated')
     if (result) files.refresh()
   }
@@ -104,6 +111,15 @@ export function LessonPage() {
           <section className="panel workspace-panel workspace-form">
             <div className="workspace-section-heading"><h2>{t('planBase')}</h2>
               {source && <a href={source} className="text-link" rel="noreferrer" target="_blank">{t('officialTemplate')}</a>}</div>
+            <ResourceFeedback resource={plans} />
+            {!!plans.data?.length && <label>{t('openLessonDraft')}<select value={planParameter ?? ''}
+              onChange={event => {
+                const plan = plans.data?.find(item => item.id === event.target.value)
+                if (plan) choose(plan)
+              }}>
+              <option value="" disabled>{t('openLessonDraft')}</option>
+              {plans.data.map(plan => <option key={plan.id} value={plan.id}>{plan.fields.topic}</option>)}
+            </select></label>}
             <div className="form-grid">
               <LessonDateField value={draft.fields.date} onChange={value => change('date', value)} />
               <label>{t('teacherName')}<input maxLength={160} placeholder={user?.fullName ?? ''}
@@ -120,6 +136,28 @@ export function LessonPage() {
                   required={required} value={draft.fields[key]} onChange={event => change(key, event.target.value)} /></label>)}
             </div>
           </section>
+          <section className="panel workspace-panel workspace-form" aria-label={t('lessonStage')}>
+            <div className="lesson-stage-scroll" role="region" aria-label={t('progressStages')} tabIndex={0}>
+              <table className="lesson-stage-table" aria-label={t('lessonStage')}>
+                <thead><tr>
+                  {stageColumns.map(([key, label]) => <th key={key} scope="col">{t(label)}</th>)}
+                </tr></thead>
+                <tbody>{draft.stages.map((stage, index) => <tr key={index}>
+                  {stageColumns.map(([key, label]) => <td key={key}>
+                    <textarea rows={3} aria-label={`${t(label)} · ${index + 1}`} maxLength={key === 'name' ? 160 : 2000}
+                      value={stage[key] ?? ''} onChange={event => changeStage(index, key, event.target.value)} />
+                    {key === 'name' && <button className="icon-button" type="button" title={t('removeStage')}
+                      aria-label={`${t('removeStage')} · ${index + 1}`}
+                      onClick={() => edit({ ...draft, stages: draft.stages.filter((_, at) => at !== index) })}>
+                      <Trash2 />
+                    </button>}
+                  </td>)}
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <button type="button" className="button secondary fit" disabled={draft.stages.length >= 30}
+              onClick={() => edit({ ...draft, stages: [...draft.stages, newStage()] })}><Plus />{t('addStage')}</button>
+          </section>
           <div className="action-row">
             <button type="submit" className="button primary" disabled={!user}><FileText />{t(action.busy ? 'creatingPdf' : 'createPdf')}</button>
             <button type="button" className="button secondary" onClick={() => void saveDraft()}><Save />{t('saveDraft')}</button>
@@ -129,18 +167,7 @@ export function LessonPage() {
       </form>
       <div className="workspace-stack">
         <TeacherPdfList files={files} />
-        <section className="panel workspace-panel workspace-form">
-          <div className="workspace-section-heading"><h2>{t('lessonDrafts')}</h2></div>
-          <ResourceFeedback resource={plans} />
-          {plans.data?.length ? <label>{t('openLessonDraft')}<select aria-label={t('openLessonDraft')} value={planParameter ?? ''}
-            disabled={action.busy} onChange={event => {
-              const plan = plans.data?.find(item => item.id === event.target.value)
-              if (plan) choose(plan)
-            }}>
-            <option value="" disabled>{t('openLessonDraft')}</option>
-            {plans.data.map(plan => <option key={plan.id} value={plan.id}>{plan.fields.topic}</option>)}
-          </select></label> : plans.data && <p className="empty">{t('plansEmpty')}</p>}
-        </section>
+        <LessonTemplates />
       </div>
     </div>
   </div>

@@ -12,7 +12,7 @@ FastAPI `Jas-Maman-demo-win-x64/site` бумасындағы React интерф�
 
 Docker Compose V2 мен интернетке қосылу қажет. Docker алғашқы іске қосқанда Python мен MySQL контейнерлерін жүктейді. Жинақталған интерфейс архивте және Git-те бар.
 
-1. `.env.example` файлын `.env` деп көшіріңіз. `DB_PASSWORD`, `DB_MIGRATION_PASSWORD` және `MYSQL_ROOT_PASSWORD` үшін үш бөлек құпиясөз қойыңыз. Мына пәрмен үш кездейсоқ мән шығарады.
+1. `.env` файлы жоқ болса, `.env.example` файлын `.env` деп көшіріңіз. `DB_PASSWORD`, `DB_MIGRATION_PASSWORD` және `MYSQL_ROOT_PASSWORD` үшін үш бөлек құпиясөз қойыңыз. Мына пәрмен үш кездейсоқ мән шығарады.
 
    ```sh
    docker run --rm python:3.13-slim python -c "from secrets import token_hex; print(*[token_hex(24) for _ in range(3)], sep=chr(10))"
