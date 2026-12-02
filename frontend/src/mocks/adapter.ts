@@ -165,8 +165,8 @@ export async function mockRequest(request: ApiRequest) {
   const detail = (user: DemoUser): SpecialistDetail => {
     const history = all.filter(item => item.userId === user.id)
     const { id, username, displayName, fullName, email, status, registeredAt, role } = user
-    const { phone, city } = workspaceProfile(user)
-    return { id, username, displayName, fullName, email, status, registeredAt, role, phone, city,
+    const { phone, city, hasPhoto } = workspaceProfile(user)
+    return { id, username, displayName, fullName, email, status, registeredAt, role, phone, city, hasPhoto: !!hasPhoto,
       requestCount: history.length, lastActiveAt: history[0]?.createdAt ?? null,
       todayRequestCount: history.filter(item => day(item.createdAt) === today).length }
   }
@@ -205,6 +205,8 @@ export async function mockRequest(request: ApiRequest) {
   const user = users.find(item => item.id === decodeURIComponent(id ?? ''))
   if (!user) throw new ApiError(404, 'NOT_FOUND')
   if (action === 'requests') return paginate(all.filter(item => item.userId === user.id), query)
+  if (action === 'photo' && user.role === 'specialist')
+    return workspaceMock({ path: '/api/specialist/profile/photo', signal }, user, () => {}, all, () => {})
   if (action === 'work') {
     if (user.role === 'specialist' && download === 'download' && category === 'development' && workId)
       return workspaceMock({ path: `/api/specialist/development/${workId}/file` }, user, () => {}, all, () => {})

@@ -14,6 +14,8 @@ export const adminService = {
     api<Page<Specialist>>({ path: '/api/admin/users', query: { q, sort, page, limit: 20 }, signal }),
   user: (id: string, signal?: AbortSignal) =>
     api<SpecialistDetail>({ path: userPath(id), signal }),
+  photo: (id: string, signal: AbortSignal) =>
+    api<Blob>({ path: `${userPath(id)}/photo`, response: 'blob', signal }),
   setStatus: (id: string, status: AccountStatus) =>
     api<SpecialistDetail>({ path: `${userPath(id)}/status`, method: 'PATCH', body: { status } }),
   statistics: (period: Period, signal?: AbortSignal) =>

@@ -145,6 +145,8 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert [item["id"] for item in listing["items"]] == [user["id"]]
             assert "email" not in listing["items"][0] and listing["items"][0]["requestCount"] == 1
             detail = origin + f'/api/admin/users/{user["id"]}'
+            assert admin.request.get(detail).json()["hasPhoto"] is False
+            assert admin.request.get(detail + "/photo").status == 404
             assert admin.request.get(origin + f"/api/admin/users?q={admin_name}").json()["total"] == 1
             work_url = detail + "/work"
             specialist_headers = {"Origin": origin, "X-CSRF-Token": specialist_csrf}
@@ -166,11 +168,12 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert admin.request.get(download_url).body() == uploaded
             reviews_url = origin + "/api/admin/submissions"
             headers = {"Origin": origin, "X-CSRF-Token": csrf}
+            lesson_file = {
+                "date": "2026-12-02", "courseGroup": "1-курс, RET-61b",
+                "file": {"name": "lesson.pdf", "mimeType": "application/pdf", "buffer": uploaded},
+            }
             lesson = specialist.request.post(origin + "/api/specialist/submissions/lessons", headers=specialist_headers,
-                                             multipart={
-                                                 "date": "2026-12-02", "courseGroup": "1-курс, RET-61b",
-                                                 "file": {"name": "lesson.pdf", "mimeType": "application/pdf", "buffer": uploaded},
-                                             })
+                                             multipart=lesson_file)
             assert lesson.status == 201, lesson.text()
             lesson_path = f'{reviews_url}/{lesson.json()["id"]}'
             development_review = specialist.request.post(
@@ -199,9 +202,16 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
                 db.add(DevelopmentEntry(owner_id=reviewed.owner_id, updated_at=old_date,
                                          record={"kind": "courses", "title": "Сақталған курс"}))
             score = specialist.request.get(origin + "/api/specialist/work-rating").json()
-            assert score["lesson"] == 1 and score["development"] == 2
-            chart = admin.request.get(origin + "/api/admin/work-rating").json()
-            assert chart and all(row["lesson"] + row["development"] >= 3 for row in chart[:1])
+            assert score["lesson"] == 0 and score["development"] == 2
+            resent = specialist.request.post(origin + "/api/specialist/submissions/lessons", headers=specialist_headers,
+                                             multipart=lesson_file)
+            assert resent.status == 201
+            resent_path = f'{reviews_url}/{resent.json()["id"]}/decision'
+            assert specialist.request.get(origin + "/api/specialist/work-rating").json()["lesson"] == 0
+            assert admin.request.post(resent_path, headers=headers, data=approval).status == 204
+            assert admin.request.post(resent_path, headers=headers, data=approval).status == 204
+            chart = admin.request.get(rating_url).json()
+            assert next(row for row in chart if row["id"] == user["id"])["lesson"] == 1
             assert specialist.request.get(origin + f'/api/applications/{lesson.json()["id"]}/documents').status == 404
             roster = origin + "/api/admin/staff-file"
             csv_file = b"name,group\r\nTeacher,1\r\n"
@@ -216,6 +226,10 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
                 "file": {"name": "portrait.png", "mimeType": "image/png", "buffer": photo},
             })
             assert response.status == 200 and response.json()["hasPhoto"]
+            assert specialist.request.get(detail + "/photo").status == 403
+            assert admin.request.get(detail).json()["hasPhoto"] is True
+            admin_photo = admin.request.get(detail + "/photo")
+            assert admin_photo.body() == photo and admin_photo.headers["cache-control"] == "no-store"
             specialist.reload()
             expect(specialist.locator(".welcome-photo img")).to_be_visible()
             assert specialist.locator(".welcome-photo img").evaluate("(image) => image.naturalWidth") == 1
@@ -226,7 +240,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             with Session(database) as db, db.begin():
                 db.get(TeacherPdf, pdf_id).created_at = datetime(2026, 1, 1)
             score = specialist.request.get(origin + "/api/specialist/work-rating").json()
-            assert score["lesson"] == 2 and score["development"] == 2
+            assert score["lesson"] == 1 and score["development"] == 2
             assert admin.request.get(work_url + "?kind=pdfs").json()["items"][0]["id"] == pdf_id
             assert admin.request.get(work_url + f"/pdfs/{pdf_id}/download").body().startswith(b"%PDF-")
             admin.goto(origin + "/admin/users")
@@ -234,6 +248,9 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             admin.get_by_role("button", name=re.compile(username)).click()
             profile = admin.get_by_role("dialog")
             expect(profile.get_by_text(email, exact=True)).to_be_visible()
+            portrait = profile.locator(".specialist-profile img")
+            expect(portrait).to_be_visible()
+            expect(portrait).to_have_js_property("naturalWidth", 1)
             achievements = profile.get_by_role("region", name="Кәсіби жетістіктер")
             expect(profile.get_by_role("heading", name="Сабақ жоспары", exact=True)).to_be_visible()
             expect(profile.get_by_role("heading", name="Қарауға жіберілген жұмыстар")).to_be_visible()

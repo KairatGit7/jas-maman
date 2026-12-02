@@ -23,6 +23,7 @@ export interface Specialist {
   registeredAt: string
 }
 export interface SpecialistDetail extends Specialist {
+  hasPhoto: boolean
   email: string
   role: Role
   phone: string | null

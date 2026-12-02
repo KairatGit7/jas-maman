@@ -190,6 +190,8 @@ def get_portal_user(db, identifier, *, specialist_only=False, lock=False):
 
 
 def specialist_detail(db, user):
+    from app.portal_files import PHOTO, latest_file_record
+
     _, _, _, today, end = period_bounds("day")
     owned = ServiceRequest.user_id == user.id
     total = db.scalar(select(func.count()).select_from(ServiceRequest).where(owned))
@@ -201,6 +203,7 @@ def specialist_detail(db, user):
         "lastActiveAt": timestamp(user.last_active_at), "todayRequestCount": daily,
         "role": "admin" if user.role == "admin" else "specialist",
         "phone": user.profile.phone, "city": user.profile.city,
+        "hasPhoto": latest_file_record(db, PHOTO, user.id) is not None,
     }
 
 

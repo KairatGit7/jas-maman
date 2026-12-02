@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { RequestReply } from '../../components/RequestReply'
+import { ProfilePhoto } from '../../components/ProfilePhoto'
 import { workspaceService } from '../../services/workspace'
 import type { SessionUser } from '../../types/api'
 import type { WorkspaceProfile, WorkspaceRequest } from '../../types/workspace'
@@ -16,26 +17,6 @@ import { SavedList } from './Library'
 import { workspaceUrl } from './navigation'
 import { ActionFeedback, PageHeading, ResourceFeedback, useWorkspaceAction } from './shared'
 
-export function ProfilePhoto({ hasPhoto, profileName, version = 0 }: { hasPhoto: boolean; profileName: string; version?: number }) {
-  const { t } = useText()
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    if (!hasPhoto) return
-    const controller = new AbortController()
-    let objectUrl: string | undefined
-    void workspaceService.photo(controller.signal).then(blob => {
-      if (controller.signal.aborted || !photoTypes.includes(blob.type)) return
-      objectUrl = URL.createObjectURL(blob)
-      setUrl(objectUrl)
-    }).catch(() => { if (!controller.signal.aborted) setUrl(undefined) })
-    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [hasPhoto, version])
-  const parts = profileName.trim().split(/\s+/)
-  const initials = [parts[0]?.[0], parts.length > 1 ? parts.at(-1)?.[0] : ''].join('').toLocaleUpperCase()
-  return <span className="profile-photo">{hasPhoto && url ? <img src={url} alt={t('photo') + ' · ' + profileName}
-    onError={() => setUrl(undefined)} /> : <span aria-hidden="true">{initials}</span>}</span>
-}
-
 function ProfileForm({ initial, user }: { initial: WorkspaceProfile; user: SessionUser }) {
   const { t, lang } = useText()
   const action = useWorkspaceAction()
@@ -44,7 +25,7 @@ function ProfileForm({ initial, user }: { initial: WorkspaceProfile; user: Sessi
   return <section className="panel workspace-panel workspace-stack">
     <div className="workspace-section-heading"><h2>{t('profileInfo')}</h2></div>
     <div className="profile-identity">
-      <ProfilePhoto hasPhoto={profile.hasPhoto} profileName={profile.fullName} version={version} />
+      <ProfilePhoto hasPhoto={profile.hasPhoto} profileName={profile.fullName} load={workspaceService.photo} version={version} />
       <div><strong>{profile.fullName}</strong><p className="muted">@{profile.username}</p></div>
     </div>
     <form className="workspace-form" onSubmit={event => {

@@ -199,9 +199,6 @@
 .teacher-pdf-actions { display: flex; align-items: center; gap: 4px; }
 .teacher-pdf-actions .icon-button { width: 36px; height: 36px; }
 .record-file, .profile-identity { display: flex; gap: 12px; align-items: center; overflow-wrap: anywhere; }
-.profile-photo { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 8px; background: var(--accent-soft); color: var(--accent); overflow: hidden; }
-.profile-photo img { width: 100%; height: 100%; object-fit: cover; }
-.profile-photo .lucide { width: 24px; height: 24px; }
 .photo-form { border-top: 1px solid var(--line); padding-top: 14px; }
 .workspace-history > li { align-items: flex-start; padding-block: 10px; min-width: 0; }
 .workspace-history > li > div { min-width: 0; }

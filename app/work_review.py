@@ -11,10 +11,10 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import case, func, literal, or_, select, union_all
 
 from app.models import (
-    Application, AuditLog, DevelopmentEntry, Document, TeacherLessonDraft, TeacherPdf, User, UserActivity, UserProfile,
+    Application, AuditLog, DevelopmentEntry, Document, User, UserActivity, UserProfile,
 )
 from app.portal_api import (
-    Limit, Page, PortalError, check_csrf, now, page_data, period_bounds, timestamp,
+    Limit, Page, PortalError, check_csrf, get_portal_user, now, page_data, period_bounds, timestamp,
 )
 from app.portal_files import (
     DEVELOPMENT, LESSON, PDF_WORD, PHOTO, PHOTO_FORMATS, ROSTER, ROSTER_FORMATS, download, file_for,
@@ -47,26 +47,17 @@ def review_payload(item, marker, name, public_id, file_name):
             "createdAt": timestamp(item.created_at), "comment": item.decision_note}
 
 
-def saved_before_review(owner_id, item_id, updated_at, prefix):
-    earlier = select(UserActivity.user_id).where(
-        UserActivity.user_id == owner_id, UserActivity.activity_type == "work",
-        UserActivity.subject == func.concat(prefix, item_id), UserActivity.created_at < REVIEW_ROLLOUT,
-    ).exists()
-    return or_(updated_at < REVIEW_ROLLOUT, earlier)
-
-
 def rating_rows(period):
     approved = select(Application.user_id.label("owner"), case((AuditLog.subject_type == LESSON, 1), else_=0).label("lesson"),
                       case((AuditLog.subject_type == DEVELOPMENT, 1), else_=0).label("development")).select_from(Application).join(
         AuditLog, portal_marker()
     ).where(AuditLog.subject_type.in_(WORK_KINDS), Application.status == "approved")
     if period == "all":
-        draft = select(TeacherLessonDraft.owner_id, literal(1), literal(0)).where(saved_before_review(
-            TeacherLessonDraft.owner_id, TeacherLessonDraft.id, TeacherLessonDraft.updated_at, "plan:",
-        ))
-        pdf = select(TeacherPdf.owner_id, literal(1), literal(0)).where(
-            TeacherPdf.created_at < REVIEW_ROLLOUT, TeacherPdf.deleted_at.is_(None),
-        )
+        saved_development = select(UserActivity.user_id).where(
+            UserActivity.user_id == DevelopmentEntry.owner_id, UserActivity.activity_type == "work",
+            UserActivity.subject == func.concat("development:", DevelopmentEntry.id),
+            UserActivity.created_at < REVIEW_ROLLOUT,
+        ).exists()
         reviewed_development = select(Application.id).join(AuditLog, portal_marker()).where(
             Application.user_id == DevelopmentEntry.owner_id, AuditLog.subject_type == DEVELOPMENT,
             AuditLog.action == func.concat("submitted:", DevelopmentEntry.id),
@@ -74,9 +65,9 @@ def rating_rows(period):
         ).exists()
         development = select(DevelopmentEntry.owner_id, literal(0), literal(1)).where(
             DevelopmentEntry.deleted.is_(False), ~reviewed_development,
-            saved_before_review(DevelopmentEntry.owner_id, DevelopmentEntry.id, DevelopmentEntry.updated_at, "development:"),
+            or_(DevelopmentEntry.updated_at < REVIEW_ROLLOUT, saved_development),
         )
-        work = union_all(approved, draft, pdf, development).subquery()
+        work = union_all(approved, development).subquery()
     else:
         _, _, start, _, end = period_bounds(period)
         work = approved.where(Application.decided_at >= start, Application.decided_at < end).subquery()
@@ -272,10 +263,17 @@ def mount_work_review(router, Db, Specialist, Admin):
     def profile(db: Db, owner: Specialist):
         return profile_payload(db, owner)
 
+    def read_profile_photo(db, user_id):
+        item = latest_file_record(db, PHOTO, user_id)
+        return download(file_for(db, item.id) if item else None, inline=True)
+
     @router.get("/specialist/profile/photo")
     def photo(db: Db, owner: Specialist):
-        item = latest_file_record(db, PHOTO, owner.id)
-        return download(file_for(db, item.id) if item else None, inline=True)
+        return read_profile_photo(db, owner.id)
+
+    @router.get("/admin/users/{identifier}/photo")
+    def admin_photo(identifier: UUID, db: Db, _admin: Admin):
+        return read_profile_photo(db, get_portal_user(db, identifier).id)
 
     @router.put("/specialist/profile/photo")
     async def upload_photo(request: Request, db: Db, owner: Specialist):

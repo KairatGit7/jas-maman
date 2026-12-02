@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, Bot, ClipboardList, FileText, FolderOpen, LifeBuo
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { TalapLink } from '../../components/TalapLink'
+import { ProfilePhoto } from '../../components/ProfilePhoto'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { workspaceService } from '../../services/workspace'
@@ -10,7 +11,7 @@ import { MyRating } from '../reviews/Rating'
 import { mergeDocuments } from './catalog'
 import { SavedList } from './Library'
 import { workspaceUrl } from './navigation'
-import { ProfilePhoto, RequestRows } from './Personal'
+import { RequestRows } from './Personal'
 import { ResourceFeedback } from './shared'
 
 const links = [
@@ -40,7 +41,7 @@ export function WorkspaceHome() {
     <header className="workspace-welcome">
       <div className="welcome-identity">
         <Link className="welcome-photo" to={workspaceUrl('personal') + '#profile-photo-form'} aria-label={t('updatePhoto')}>
-          <ProfilePhoto hasPhoto={profile.data?.hasPhoto ?? false} profileName={fullName} />
+          <ProfilePhoto hasPhoto={profile.data?.hasPhoto ?? false} profileName={fullName} load={workspaceService.photo} />
         </Link>
         <div><h1>{t('greeting', { name })}</h1><p>{t('greetingHelp')}</p></div>
       </div>

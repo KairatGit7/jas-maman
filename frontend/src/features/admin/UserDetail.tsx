@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Dialog } from '../../components/Dialog'
 import { Loading, Notice, Retry } from '../../components/Feedback'
 import { RequestReply } from '../../components/RequestReply'
+import { ProfilePhoto } from '../../components/ProfilePhoto'
 import { useResource } from '../../hooks/useResource'
 import { errorMessage, useText, type Message } from '../../i18n/preferences'
 import { adminService } from '../../services/admin'
@@ -78,6 +79,7 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
   const [error, setError] = useState<Message>()
   const lock = useRef(false)
   const load = useCallback((signal: AbortSignal) => adminService.user(id, signal), [id])
+  const loadPhoto = useCallback((signal: AbortSignal) => adminService.photo(id, signal), [id])
   const history = useCallback((page: number, signal: AbortSignal) => adminService.history(id, page, signal), [id])
   const result = useResource(load)
   const user = updated ?? result.data
@@ -101,7 +103,8 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
     {result.error ? <Retry message={t(errorMessage(result.error))} retry={result.refresh} /> : null}
     {user && <>
       <div className="profile-title specialist-profile">
-        <Avatar name={user.displayName} />
+        {user.hasPhoto ? <ProfilePhoto hasPhoto profileName={user.fullName} load={loadPhoto} /> :
+          <Avatar name={user.displayName} />}
         <div><h3>{user.fullName}</h3>
           <p>@{user.username} · {t(user.role)}</p>
           <p>{user.email}</p>
