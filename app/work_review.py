@@ -162,8 +162,9 @@ def mount_work_review(router, Db, Specialist, Admin):
     @router.get("/admin/submissions")
     def submissions(db: Db, _admin: Admin, owner: UUID | None = None,
                     status: Literal["submitted", "approved", "rejected"] | None = None,
+                    kind: Literal["lesson", "development"] | None = None,
                     page: Page = 1, limit: Limit = 10):
-        return list_work(db, page, limit, str(owner) if owner else None, status)
+        return list_work(db, page, limit, str(owner) if owner else None, status, kind)
 
     @router.post("/admin/submissions/{identifier}/decision", status_code=204)
     def decide_work(identifier: int, data: ReviewInput, request: Request, db: Db, admin: Admin):

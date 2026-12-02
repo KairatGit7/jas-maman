@@ -243,6 +243,19 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert score["lesson"] == 1 and score["development"] == 2
             assert admin.request.get(work_url + "?kind=pdfs").json()["items"][0]["id"] == pdf_id
             assert admin.request.get(work_url + f"/pdfs/{pdf_id}/download").body().startswith(b"%PDF-")
+            pending_title = "Әдістемелік семинар сынағы"
+            pending = specialist.request.post(origin + "/api/specialist/development", headers=specialist_headers,
+                                               data={"kind": "courses", "title": pending_title})
+            assert pending.status == 201
+            sent = specialist.request.post(origin + f'/api/specialist/development/{pending.json()["id"]}/submit',
+                                            headers=specialist_headers)
+            assert sent.status == 201
+            admin.goto(origin + f'/admin/reviews?owner={user["id"]}')
+            expect(admin.get_by_role("heading", name="Сабақ жоспарларын қарау")).to_be_visible()
+            expect(admin.locator("main .admin-work-list li")).to_have_count(2)
+            expect(admin.get_by_text(pending_title, exact=True)).to_have_count(0)
+            submitted = admin.request.get(reviews_url, params={"owner": user["id"], "kind": "lesson"}).json()
+            assert submitted["total"] == 2 and all(row["kind"] == "lesson" for row in submitted["items"])
             admin.goto(origin + "/admin/users")
             admin.get_by_role("searchbox").fill(email)
             admin.get_by_role("button", name=re.compile(username)).click()
@@ -260,6 +273,13 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             with admin.expect_download() as file:
                 achievements.get_by_role("button", name="portfolio.pdf файлын жүктеп алу").click()
             assert Path(file.value.path()).read_bytes() == uploaded
+            pending_row = profile.get_by_role("listitem").filter(has=admin.get_by_text(pending_title, exact=True)).filter(
+                has=admin.get_by_role("button", name="Шешім беру"))
+            pending_row.get_by_role("button", name="Шешім беру").click()
+            decision_dialog = admin.get_by_role("dialog", name="Шешім беру")
+            with admin.expect_response(lambda response: response.url.endswith(f'/submissions/{sent.json()["id"]}/decision')) as result:
+                decision_dialog.get_by_role("button", name="Қол қою").click()
+            assert result.value.status == 204
             history = admin.request.get(detail + "/requests").json()
             assert history["total"] == 1 and history["items"][0]["kind"] == "planning"
             assert admin.request.get(origin + "/api/admin/requests").json()["total"] >= 1

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Dialog } from '../../components/Dialog'
 import { useResource } from '../../hooks/useResource'
-import { useText } from '../../i18n/preferences'
+import { useText, type Message } from '../../i18n/preferences'
 import { reviewService, type Decision, type Submission, type WorkKind, type WorkStatus } from '../../services/reviews'
 import { Pagination } from '../admin/Directory'
 import { downloadBlob } from '../specialist/files'
@@ -10,12 +10,12 @@ import { ActionFeedback, ResourceFeedback, useWorkspaceAction } from '../special
 
 const statuses = ['submitted', 'approved', 'rejected'] as const
 
-function WorkList({ items, admin = false, decide }: {
-  items: Submission[]; admin?: boolean; decide?: (item: Submission) => void
+function WorkList({ items, admin = false, decide, empty = 'noUserWork' }: {
+  items: Submission[]; admin?: boolean; decide?: (item: Submission) => void; empty?: Message
 }) {
   const { t, date } = useText()
   const action = useWorkspaceAction()
-  if (!items.length) return <p className="empty">{t('noUserWork')}</p>
+  if (!items.length) return <p className="empty">{t(empty)}</p>
   return <>
     <ActionFeedback action={action} />
     <ul className="admin-work-list">{items.map(item => <li key={item.id}>
@@ -55,13 +55,15 @@ export function SubmissionHistory({ kind }: { kind: WorkKind }) {
 export function AdminUserSubmissions({ owner }: { owner: string }) {
   const { t } = useText()
   const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState<Submission>()
   const load = useCallback((signal: AbortSignal) => reviewService.queue(page, owner, '', signal), [page, owner])
   const result = useResource(load)
   return <section className="specialist-work-card">
     <h4>{t('mySubmissions')}</h4>
     <ResourceFeedback resource={result} />
-    {result.data && <><WorkList items={result.data.items} admin />
+    {result.data && <><WorkList items={result.data.items} admin decide={setSelected} />
       <Pagination page={page} total={result.data.total} limit={result.data.limit} change={setPage} /></>}
+    {selected && <ReviewDialog item={selected} close={() => setSelected(undefined)} refresh={result.refresh} />}
   </section>
 }
 
@@ -72,18 +74,18 @@ export function AdminReviews() {
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState<WorkStatus | ''>('')
   const [selected, setSelected] = useState<Submission>()
-  const load = useCallback((signal: AbortSignal) => reviewService.queue(page, owner, status, signal), [page, owner, status])
+  const load = useCallback((signal: AbortSignal) => reviewService.queue(page, owner, status, signal, 'lesson'), [page, owner, status])
   const result = useResource(load)
   return <section className="overview">
     <div className="overview-head"><h1>{t('workReviews')}</h1></div>
     <div className="panel chart-panel admin-work">
-      <label>{t('status')} <select value={status}
+      <label>{t('reviewStatus')} <select value={status}
         onChange={event => { setStatus(event.target.value as WorkStatus | ''); setPage(1) }}>
         <option value="">{t('allReviewStatuses')}</option>
         {statuses.map(value => <option value={value} key={value}>{t(`submission_${value}`)}</option>)}
       </select></label>
       <ResourceFeedback resource={result} />
-      {result.data && <><WorkList items={result.data.items} admin decide={setSelected} />
+      {result.data && <><WorkList items={result.data.items} admin decide={setSelected} empty="noLessonSubmissions" />
         <Pagination page={page} total={result.data.total} limit={result.data.limit} change={setPage} /></>}
     </div>
     {selected && <ReviewDialog item={selected} close={() => setSelected(undefined)} refresh={result.refresh} />}

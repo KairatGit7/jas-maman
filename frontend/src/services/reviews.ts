@@ -32,9 +32,10 @@ export const reviewService = {
   submitDevelopment: (id: string) => isDemo ? unavailable() : api<{ id: number }>({
     path: `/api/specialist/development/${encodeURIComponent(id)}/submit`, method: 'POST',
   }),
-  queue: (page: number, owner: string, status: WorkStatus | '', signal: AbortSignal) =>
+  queue: (page: number, owner: string, status: WorkStatus | '', signal: AbortSignal, kind?: WorkKind) =>
     isDemo ? Promise.resolve(noItems(page)) : api<Page<Submission>>({
-      path: '/api/admin/submissions', query: { page, ...(owner && { owner }), ...(status && { status }) }, signal,
+      path: '/api/admin/submissions', query: { page, ...(owner && { owner }), ...(status && { status }), ...(kind && { kind }) },
+      signal,
     }),
   decide: (id: number, decision: Decision, comment: string) =>
     api<void>({ path: `/api/admin/submissions/${id}/decision`, method: 'POST', body: { decision, comment } }),
