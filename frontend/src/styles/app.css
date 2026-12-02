@@ -355,7 +355,6 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .quick-link-arrow { color: var(--card-ink); }
 .quick-links strong, .quick-links strong + span { grid-column: 1 / -1; }
 .quick-links strong + span { font-size: 14px; color: #42536a; }
-.quick-links.auth-resource { grid-template-columns: minmax(0, 1fr); }
 .admin-shortcuts { margin-bottom: 24px; }
 .admin-shortcuts .quick-links { margin-top: 0; grid-template-columns: repeat(5, minmax(140px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
 .admin-shortcuts .quick-links a { min-height: 88px; }

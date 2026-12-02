@@ -4,7 +4,6 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/errors'
 import { isDemo } from '../api/client'
 import { Loading, Notice, Retry, TeacherLoadingTip } from '../components/Feedback'
-import { TalapLink } from '../components/TalapLink'
 import { homeFor, useSession } from '../features/auth/session'
 import { cleanRegistration, registrationErrors, type RegisterForm } from '../features/auth/validation'
 import { errorMessage, useText, type Message } from '../i18n/preferences'
@@ -195,6 +194,5 @@ function AuthForm({ register }: { register: boolean }) {
     {busy && !register && <TeacherLoadingTip />}
     {!register && !isDemo && <Link className="text-link" to="/reset-password">{t('forgotPassword')}</Link>}
     <div className="auth-switch"><span>{t(register ? 'hasAccount' : 'noAccount')}</span><Link to={register ? '/' : '/register'}>{t(register ? 'login' : 'register')}</Link></div>
-    {!register && <div className="quick-links auth-resource"><TalapLink /></div>}
   </section>
 }

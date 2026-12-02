@@ -99,10 +99,12 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             user = registered.value.json()
             assert user["role"] == "specialist"
             specialist.wait_for_url(origin + "/")
+            expect(specialist.get_by_role("heading", name="Жүйеге кіру")).to_be_visible()
+            talap = 'https://talap.edu.kz/reestr-obrazovatelnyh-programm-tehnicheskogo-i-professionalnogo-poslesrednego-obrazovaniya/'
+            expect(specialist.locator(f'a[href="{talap}"]')).to_have_count(0)
             specialist_csrf = login(specialist, username, password)
             specialist.wait_for_url(origin + "/dashboard")
             expect(specialist.get_by_role("heading", level=1)).to_contain_text(fullname.split()[0])
-            talap = 'https://talap.edu.kz/reestr-obrazovatelnyh-programm-tehnicheskogo-i-professionalnogo-poslesrednego-obrazovaniya/'
             expect(specialist.locator(f'a[href="{talap}"]')).to_be_visible()
             assert not any("adapter-" in url for url in requests)
             assert not specialist.evaluate("sessionStorage.length")
