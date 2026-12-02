@@ -188,8 +188,6 @@
 .lesson-upload-icon svg { width: 17px; height: 17px; }
 .lesson-upload-section input[type=file] { background: var(--subtle); }
 .lesson-upload-section input[type=file]::file-selector-button { background: var(--surface); padding: 4px 10px; }
-.saved-lesson-drafts summary { cursor: pointer; font-weight: 650; }
-.saved-lesson-drafts[open] summary { margin-bottom: 10px; }
 .lesson-date-field { display: grid; gap: 4px; min-width: 0; }
 .lesson-date-controls { position: relative; display: flex; align-items: center; gap: 6px; }
 .lesson-date-controls input.lesson-date-picker { position: absolute; inset-inline-end: 0; width: 1px; padding: 0; opacity: 0; pointer-events: none; }

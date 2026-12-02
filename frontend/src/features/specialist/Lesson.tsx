@@ -50,12 +50,12 @@ export function LessonPage() {
     setDirty(true)
   }
 
-  function choose(plan?: LessonPlan, freshDraft = newLesson()) {
+  function choose(freshDraft = newLesson()) {
     if (dirty && !window.confirm(t('planLocalChanges'))) return
     if (fileInput.current) fileInput.current.value = ''
-    loaded.current = plan?.id ?? null
-    setDraft(plan ? editableDraft(plan) : freshDraft)
-    setParams(plan ? { section: 'lesson', plan: plan.id } : { section: 'lesson' }, { replace: true })
+    loaded.current = null
+    setDraft(freshDraft)
+    setParams({ section: 'lesson' }, { replace: true })
     setDirty(false)
     action.clear()
   }
@@ -94,7 +94,7 @@ export function LessonPage() {
   return <div className="workspace-stack">
     <PageHeading title="lesson" action={<div className="action-row">
       <button className="button secondary" type="button" disabled={action.busy}
-        onClick={() => choose(undefined, patchPanelExample())}><FileText />{t('lessonExample')}</button>
+        onClick={() => choose(patchPanelExample())}><FileText />{t('lessonExample')}</button>
       <button className="button secondary" type="button" disabled={action.busy}
         onClick={() => choose()}><Plus />{t('newPlan')}</button>
     </div>} />
@@ -122,13 +122,6 @@ export function LessonPage() {
             </section>
           </section>
           <ResourceFeedback resource={plans} />
-          {!!plans.data?.length && <details className="panel workspace-panel saved-lesson-drafts">
-            <summary>{t('openLessonDraft')}</summary>
-            <ul className="workspace-list">{plans.data.map(plan => <li className="workspace-row" key={plan.id}>
-              <button type="button" className="row-title" aria-current={planParameter === plan.id ? 'true' : undefined}
-                onClick={() => choose(plan)}>{plan.fields.topic}</button>
-            </li>)}</ul>
-          </details>}
         </fieldset>
       </form>
       <div className="workspace-stack">
