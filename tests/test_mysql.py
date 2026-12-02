@@ -223,7 +223,7 @@ def test_browser_end_to_end_after_restart(settings, database, tmp_path):
             review = admin.locator(".card").filter(has_text=title)
             review.get_by_text("Өтінім бойынша шешім", exact=True).click()
             application_form = review.locator("details").nth(1)
-            application_form.locator("textarea").fill("Approved · Мақұлданды")
+            application_form.locator("textarea").fill("Approved · Қабылданды")
             application_form.get_by_role("button").click()
             expect(admin.get_by_role("status")).to_have_text("Алдымен барлық құжатты мақұлдаңыз")
             review.get_by_text("Құжаттар", exact=True).click()
@@ -232,7 +232,7 @@ def test_browser_end_to_end_after_restart(settings, database, tmp_path):
             document_form.get_by_role("button").click()
             expect(admin.get_by_role("status")).to_have_text("Құжат бойынша шешім сақталды.")
             application_form.get_by_role("button").click()
-            expect(review.locator(".status")).to_have_text("Мақұлданды")
+            expect(review.locator(".status")).to_have_text("Қабылданды")
             admin.locator('[data-section="audit"]').click()
             expect(admin.get_by_text("application_approved", exact=False).first).to_be_visible()
 
@@ -244,7 +244,7 @@ def test_browser_end_to_end_after_restart(settings, database, tmp_path):
             server = start_server()
             member.reload()
             expect(member.locator("#identity")).to_contain_text(email)
-            expect(card.locator(".status")).to_have_text("Мақұлданды")
+            expect(card.locator(".status")).to_have_text("Қабылданды")
             card.locator("summary").click()
             with member.expect_download() as downloaded:
                 card.get_by_role("link", name=filename).click()

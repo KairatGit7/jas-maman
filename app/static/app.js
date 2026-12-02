@@ -3,7 +3,7 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const viewNames = ["login", "register", "recover", "reset"];
-const statusNames = { submitted: "Қаралуда", approved: "Мақұлданды", rejected: "Қабылданбады" };
+const statusNames = { submitted: "Қаралуда", approved: "Қабылданды", rejected: "Қабылданбады" };
 const notice = $("#notice");
 let member;
 let resetToken = new URLSearchParams(location.hash.slice(1)).get("reset");

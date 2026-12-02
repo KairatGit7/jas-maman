@@ -1,5 +1,6 @@
 import { useCallback, useId, useState } from 'react'
 import { Award, ClipboardList } from 'lucide-react'
+import { SubmissionStatus } from '../../components/SubmissionStatus'
 import { useResource } from '../../hooks/useResource'
 import { useText, type Message } from '../../i18n/preferences'
 import { adminService, type WorkItems } from '../../services/admin'
@@ -100,11 +101,11 @@ function WorkValues({ values }: { values: [Message, string | number | undefined 
 }
 
 function SubmittedWorkRow({ item }: { item: SubmittedWork }) {
-  const { t, date } = useText()
+  const { date } = useText()
   const [open, setOpen] = useState(false)
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{item.title} <time dateTime={item.createdAt}>{date(item.createdAt, true)}</time></summary>
-    <p className="muted">{t(`submission_${item.status}`)}</p>
+    <p><SubmissionStatus status={item.status} /></p>
     <p className="work-text">{item.statement}</p>
     {item.decisionNote && <p className="work-text">{item.decisionNote}</p>}
     {open && <SubmittedFiles id={item.id} />}

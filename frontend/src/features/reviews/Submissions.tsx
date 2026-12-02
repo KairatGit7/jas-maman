@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Dialog } from '../../components/Dialog'
+import { SubmissionStatus } from '../../components/SubmissionStatus'
 import { useResource } from '../../hooks/useResource'
 import { useText, type Message } from '../../i18n/preferences'
 import { reviewService, type Decision, type Submission, type WorkKind, type WorkStatus } from '../../services/reviews'
@@ -20,7 +21,7 @@ function WorkList({ items, admin = false, decide, empty = 'noUserWork' }: {
     <ActionFeedback action={action} />
     <ul className="admin-work-list">{items.map(item => <li key={item.id}>
       <strong>{item.title}</strong>
-      <p>{admin && `${item.ownerName} · `}{t(item.kind)} · {t(`submission_${item.status}`)}</p>
+      <p className="submission-summary">{admin && `${item.ownerName} · `}{t(item.kind)} <SubmissionStatus status={item.status} /></p>
       <time dateTime={item.createdAt}>{date(item.createdAt, true)}</time>
       {item.kind === 'lesson' ? <p>{date(item.detail.date)} · {item.detail.courseGroup}</p> :
         <><p>{t(item.detail.kind)}{item.detail.date && ` · ${date(item.detail.date)}`}</p>

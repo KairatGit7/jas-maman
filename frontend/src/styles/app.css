@@ -251,6 +251,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .admin-work-list > li { padding-block: 10px; border-bottom: 1px solid var(--line); }
 .admin-work-list summary { cursor: pointer; font-weight: 600; }
 .admin-work-list time { color: var(--muted); font-size: 13px; font-weight: 400; }
+.submission-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.submission-status { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 13px;
+  font-weight: 650; color: var(--muted); background: var(--subtle); }
+.submission-status[data-status=approved] { color: var(--success); background: var(--success-soft); }
+.submission-status[data-status=rejected] { color: var(--danger); background: var(--danger-soft); }
 .work-values { display: grid; gap: 8px; margin-block: 10px; }
 .work-values dt { color: var(--muted); font-size: 13px; }
 .work-text { white-space: pre-wrap; }
