@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useText } from '../i18n/preferences'
 import { HomeLink } from './HomeLink'
 
-export function Dialog({ title, close, children, drawer = false, showHomeLink = false }: {
-  title: string; close: () => void; children: ReactNode; drawer?: boolean; showHomeLink?: boolean
+export function Dialog({ title, close, children, drawer = false, showHomeLink = false, className = '' }: {
+  title: string; close: () => void; children: ReactNode; drawer?: boolean; showHomeLink?: boolean; className?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -21,7 +21,7 @@ export function Dialog({ title, close, children, drawer = false, showHomeLink = 
       if (owner instanceof HTMLElement && owner.isConnected) owner.focus()
     }
   }, [])
-  return <dialog ref={dialog} className={drawer ? 'dialog drawer' : 'dialog'} aria-labelledby={titleId}
+  return <dialog ref={dialog} className={['dialog', drawer && 'drawer', className].filter(Boolean).join(' ')} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); close() }}
     onClick={event => { if (event.target === event.currentTarget) close() }}>
     <div className="dialog-inner">

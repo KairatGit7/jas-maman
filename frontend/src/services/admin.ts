@@ -27,7 +27,7 @@ export const adminService = {
   history: (id: string, page: number, signal?: AbortSignal) =>
     api<Page<RequestRecord>>({ path: `${userPath(id)}/requests`, query: { page, limit: 10 }, signal }),
   work: <K extends keyof WorkItems>(id: string, kind: K, page: number, signal: AbortSignal) =>
-    api<Page<WorkItems[K]>>({ path: `${userPath(id)}/work`, query: { kind, page, limit: 10 }, signal }),
+    api<Page<WorkItems[K]>>({ path: `${userPath(id)}/work`, query: { kind, page, limit: 4 }, signal }),
   workFile: (id: string, kind: 'pdfs' | 'development', item: string) =>
     api<Blob>({ path: `${userPath(id)}/work/${kind}/${encodeURIComponent(item)}/download`, response: 'blob' }),
   submittedFiles: (id: number, signal: AbortSignal) =>

@@ -14,7 +14,7 @@ from app.models import (
     Application, AuditLog, DevelopmentEntry, Document, TeacherLessonDraft, TeacherPdf, User, UserActivity, UserProfile,
 )
 from app.portal_api import (
-    Limit, Page, PortalError, check_csrf, display_name, now, page_data, period_bounds, timestamp,
+    Limit, Page, PortalError, check_csrf, now, page_data, period_bounds, timestamp,
 )
 from app.portal_files import (
     DEVELOPMENT, LESSON, PDF_WORD, PHOTO, PHOTO_FORMATS, ROSTER, ROSTER_FORMATS, download, file_for,
@@ -83,7 +83,7 @@ def rating_rows(period):
     return select(work.c.owner, func.sum(work.c.lesson).label("lesson"),
                   func.sum(work.c.development).label("development"), func.count().label("total")).join(
         User, User.id == work.c.owner
-    ).where(User.role == "applicant", User.status == "active").group_by(work.c.owner).subquery()
+    ).where(User.role == "applicant").group_by(work.c.owner).subquery()
 
 
 def mount_work_review(router, Db, Specialist, Admin):
@@ -202,10 +202,14 @@ def mount_work_review(router, Db, Specialist, Admin):
     @router.get("/admin/work-rating")
     def admin_rating(db: Db, _admin: Admin, period: RatingPeriod = "all"):
         scores = rating_rows(period)
-        rows = db.execute(select(User.public_id, UserProfile.full_name, scores.c.lesson, scores.c.development).join(
-            scores, scores.c.owner == User.id
-        ).join(UserProfile, UserProfile.user_id == User.id).order_by(scores.c.total.desc(), User.id).limit(5))
-        return [{"id": uid, "name": display_name(name), "lesson": int(lesson), "development": int(development)}
+        rows = db.execute(select(
+            User.public_id, UserProfile.full_name, func.coalesce(scores.c.lesson, 0), func.coalesce(scores.c.development, 0),
+        ).select_from(User).join(UserProfile, UserProfile.user_id == User.id).outerjoin(
+            scores, scores.c.owner == User.id,
+        ).where(User.role == "applicant").order_by(
+            func.coalesce(scores.c.total, 0).desc(), UserProfile.full_name, User.id,
+        ))
+        return [{"id": uid, "name": name, "lesson": int(lesson), "development": int(development)}
                 for uid, name, lesson, development in rows]
 
     @router.get("/specialist/work-rating")

@@ -52,6 +52,19 @@ export function SubmissionHistory({ kind }: { kind: WorkKind }) {
   </section>
 }
 
+export function AdminUserSubmissions({ owner }: { owner: string }) {
+  const { t } = useText()
+  const [page, setPage] = useState(1)
+  const load = useCallback((signal: AbortSignal) => reviewService.queue(page, owner, '', signal), [page, owner])
+  const result = useResource(load)
+  return <section className="specialist-work-card">
+    <h4>{t('mySubmissions')}</h4>
+    <ResourceFeedback resource={result} />
+    {result.data && <><WorkList items={result.data.items} admin />
+      <Pagination page={page} total={result.data.total} limit={result.data.limit} change={setPage} /></>}
+  </section>
+}
+
 export function AdminReviews() {
   const { t } = useText()
   const [params] = useSearchParams()

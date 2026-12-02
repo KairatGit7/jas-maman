@@ -10,6 +10,7 @@ import { adminService } from '../../services/admin'
 import type { Page, SpecialistDetail } from '../../types/api'
 import type { WorkspaceRequest } from '../../types/workspace'
 import { ActionFeedback, useWorkspaceAction } from '../specialist/shared'
+import { AdminUserSubmissions } from '../reviews/Submissions'
 import { Avatar, Pagination, UserStatus } from './Directory'
 import { UserWork } from './UserWork'
 
@@ -72,6 +73,7 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
   const { t, date, number } = useText()
   const [pending, setPending] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [updated, setUpdated] = useState<SpecialistDetail>()
   const [error, setError] = useState<Message>()
   const lock = useRef(false)
@@ -94,41 +96,55 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
     } catch (cause) { setError(errorMessage(cause)) }
     finally { lock.current = false; setPending(false) }
   }
-  return <Dialog title={t('detail')} close={() => { if (!lock.current) close() }} drawer>
+  return <Dialog title={t('detail')} close={() => { if (!lock.current) close() }} drawer className="specialist-drawer">
     {result.loading && <Loading />}
     {result.error ? <Retry message={t(errorMessage(result.error))} retry={result.refresh} /> : null}
     {user && <>
-      <div className="profile-title"><Avatar name={user.displayName} /><div><h3>{user.fullName}</h3><p>@{user.username}</p></div></div>
-      <dl className="profile-grid">
-        <div><dt>{t('email')}</dt><dd>{user.email}</dd></div>
-        <div><dt>{t('accountRole')}</dt><dd>{t(user.role)}</dd></div>
-        <div><dt>{t('phone')}</dt><dd>{user.phone || t('noDate')}</dd></div>
-        <div><dt>{t('city')}</dt><dd>{user.city || t('noDate')}</dd></div>
-        <div><dt>{t('status')}</dt><dd><UserStatus status={user.status} /></dd></div>
-        <div><dt>{t('registeredAt')}</dt><dd>{date(user.registeredAt, true)}</dd></div>
-        <div><dt>{t('lastActive')}</dt><dd>{user.lastActiveAt ? date(user.lastActiveAt, true) : t('noDate')}</dd></div>
-        <div><dt>{t('totalRequests')}</dt><dd>{number(user.requestCount)}</dd></div>
-        <div><dt>{t('todayRequests')}</dt><dd>{number(user.todayRequestCount)}</dd></div>
-      </dl>
-      {user.role === 'specialist' && <div className="status-action">
-        {updated && !confirm && <Notice tone="success">{t('updated')}</Notice>}
-        {error && <Notice>{t(error)}</Notice>}
-        {confirm ? <div className="stack-sm">
-          <strong>{t(blocking ? 'confirmBlock' : 'confirmUnblock')}</strong>
-          <div className="action-row">
-            <button type="button" disabled={pending} className={`button ${blocking ? 'danger' : 'primary'}`} onClick={() => void update()}>
-              {t(pending ? 'saving' : blocking ? 'block' : 'unblock')}
-            </button>
-            <button type="button" disabled={pending} className="button secondary" onClick={() => { setConfirm(false); setError(undefined) }}>{t('cancel')}</button>
-          </div>
-        </div> : <button type="button" className={`button secondary ${blocking ? 'danger-outline' : ''}`} onClick={() => setConfirm(true)}>
-          {blocking ? <ShieldBan /> : <ShieldCheck />}{t(blocking ? 'block' : 'unblock')}
-        </button>}
-      </div>}
+      <div className="profile-title specialist-profile">
+        <Avatar name={user.displayName} />
+        <div><h3>{user.fullName}</h3>
+          <p>@{user.username} · {t(user.role)}</p>
+          <p>{user.email}</p>
+        </div>
+        <UserStatus status={user.status} />
+      </div>
       <UserWork id={id} />
-      {user.role === 'specialist' && <Link className="button secondary fit" to={`/admin/reviews?owner=${encodeURIComponent(id)}`}
-        onClick={close}>{t('workReviews')}</Link>}
-      <section><h3 className="history-title">{t('history')}</h3><RequestList load={history} /></section>
+      {user.role === 'specialist' && <>
+        <AdminUserSubmissions owner={id} />
+        <Link className="button secondary fit" to={`/admin/reviews?owner=${encodeURIComponent(id)}`}
+          onClick={close}>{t('workReviews')}</Link>
+      </>}
+      <details className="specialist-disclosure">
+        <summary>{t('accountDetails')}</summary>
+        <dl className="profile-grid">
+          <div><dt>{t('phone')}</dt><dd>{user.phone || t('noDate')}</dd></div>
+          <div><dt>{t('city')}</dt><dd>{user.city || t('noDate')}</dd></div>
+          <div><dt>{t('registeredAt')}</dt><dd>{date(user.registeredAt, true)}</dd></div>
+          <div><dt>{t('lastActive')}</dt><dd>{user.lastActiveAt ? date(user.lastActiveAt, true) : t('noDate')}</dd></div>
+          <div><dt>{t('totalRequests')}</dt><dd>{number(user.requestCount)}</dd></div>
+          <div><dt>{t('todayRequests')}</dt><dd>{number(user.todayRequestCount)}</dd></div>
+        </dl>
+        {user.role === 'specialist' && <div className="status-action">
+          {updated && !confirm && <Notice tone="success">{t('updated')}</Notice>}
+          {error && <Notice>{t(error)}</Notice>}
+          {confirm ? <div className="stack-sm">
+            <strong>{t(blocking ? 'confirmBlock' : 'confirmUnblock')}</strong>
+            <div className="action-row">
+              <button type="button" disabled={pending} className={`button ${blocking ? 'danger' : 'primary'}`} onClick={() => void update()}>
+                {t(pending ? 'saving' : blocking ? 'block' : 'unblock')}
+              </button>
+              <button type="button" disabled={pending} className="button secondary"
+                onClick={() => { setConfirm(false); setError(undefined) }}>{t('cancel')}</button>
+            </div>
+          </div> : <button type="button" className={`button secondary ${blocking ? 'danger-outline' : ''}`} onClick={() => setConfirm(true)}>
+            {blocking ? <ShieldBan /> : <ShieldCheck />}{t(blocking ? 'block' : 'unblock')}
+          </button>}
+        </div>}
+      </details>
+      <details className="specialist-disclosure" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
+        <summary>{t('history')}</summary>
+        {historyOpen && <RequestList load={history} />}
+      </details>
     </>}
   </Dialog>
 }

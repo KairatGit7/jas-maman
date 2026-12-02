@@ -1,4 +1,5 @@
 import { useCallback, useId, useState } from 'react'
+import { Award, ClipboardList } from 'lucide-react'
 import { useResource } from '../../hooks/useResource'
 import { useText, type Message } from '../../i18n/preferences'
 import { adminService, type WorkItems } from '../../services/admin'
@@ -9,21 +10,27 @@ import { contentFields, identityFields, stageColumns } from '../specialist/lesso
 import { ActionFeedback, ResourceFeedback, useWorkspaceAction } from '../specialist/shared'
 import { Pagination } from './Directory'
 
-const sections = {
-  plans: 'userLessonDrafts', pdfs: 'createdPdfs', development: 'development', applications: 'submittedWork',
-} as const
-type WorkKind = keyof typeof sections
+type WorkKind = keyof WorkItems
 
 export function UserWork({ id }: { id: string }) {
   const { t } = useText()
-  const [kind, setKind] = useState<WorkKind>('plans')
+  const [applicationsOpen, setApplicationsOpen] = useState(false)
   const heading = useId()
-  return <section className="admin-work" aria-labelledby={heading}>
+  return <section className="admin-work specialist-work" aria-labelledby={heading}>
     <h3 id={heading}>{t('userWork')}</h3>
-    <select aria-label={t('workCategory')} value={kind} onChange={event => setKind(event.target.value as WorkKind)}>
-      {(Object.keys(sections) as WorkKind[]).map(key => <option key={key} value={key}>{t(sections[key])}</option>)}
-    </select>
-    <WorkPage key={kind} id={id} kind={kind} />
+    <section className="specialist-work-card" aria-labelledby={heading + '-achievements'}>
+      <h4 id={heading + '-achievements'}><Award aria-hidden="true" />{t('professionalAchievements')}</h4>
+      <WorkPage id={id} kind="development" />
+    </section>
+    <section className="specialist-work-card" aria-labelledby={heading + '-lessons'}>
+      <h4 id={heading + '-lessons'}><ClipboardList aria-hidden="true" />{t('lesson')}</h4>
+      <div className="specialist-work-group"><h5>{t('userLessonDrafts')}</h5><WorkPage id={id} kind="plans" /></div>
+      <div className="specialist-work-group"><h5>{t('createdPdfs')}</h5><WorkPage id={id} kind="pdfs" /></div>
+    </section>
+    <details className="specialist-disclosure" onToggle={event => setApplicationsOpen(event.currentTarget.open)}>
+      <summary>{t('submittedWork')}</summary>
+      {applicationsOpen && <WorkPage id={id} kind="applications" />}
+    </details>
   </section>
 }
 
@@ -51,8 +58,10 @@ function WorkRow({ owner, item }: { owner: string; item: WorkItems[WorkKind] }) 
   if ('attachment' in item) {
     const file = item.attachment
     return <details>
-      <summary>{item.title} <time dateTime={item.updatedAt}>{date(item.updatedAt, true)}</time></summary>
-      <p className="muted">{t(item.kind)}{item.date && ` · ${date(item.date)}`}</p>
+      <summary>{item.title}<span className="work-row-meta">
+        {t(item.kind)} · <time dateTime={item.date || item.updatedAt}>{date(item.date || item.updatedAt)}</time>
+        {file && ` · ${file.name}`}
+      </span></summary>
       {item.description && <p className="work-text">{item.description}</p>}
       {file && <FileButton name={file.name} load={() => adminService.workFile(owner, 'development', item.id)} />}
     </details>

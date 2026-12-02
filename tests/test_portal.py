@@ -126,6 +126,19 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             values = stats.value.json()
             assert values["totalRequests"] >= 1
             assert len(values["points"]) == 7 and values["points"][-1]["count"] >= 1
+            shortcuts = admin.locator(".admin-shortcuts .quick-links")
+            assert shortcuts.get_by_role("link").count() == 5
+            assert len(set(shortcuts.get_by_role("link").evaluate_all("(links) => links.map(link => link.offsetTop)"))) == 1
+            rating_url = origin + "/api/admin/work-rating"
+            table = admin.get_by_role("table", name="Жас мамандар рейтингі")
+            expect(table).to_be_visible()
+            rating = admin.request.get(rating_url).json()
+            with Session(database) as db:
+                expected_ids = set(db.scalars(select(User.public_id).where(User.role == "applicant")))
+            assert {row["id"] for row in rating} == expected_ids
+            assert next(row for row in rating if row["id"] == user["id"]) == {
+                "id": user["id"], "name": fullname, "lesson": 0, "development": 0,
+            }
             assert admin.request.get(origin + "/api/admin/statistics/top-users").status == 200
             assert admin.request.get(origin + "/api/specialist/lesson-pdfs").status == 403
             listing = admin.request.get(origin + f"/api/admin/users?q={username}&sort=activity").json()
@@ -221,12 +234,14 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             admin.get_by_role("button", name=re.compile(username)).click()
             profile = admin.get_by_role("dialog")
             expect(profile.get_by_text(email, exact=True)).to_be_visible()
+            achievements = profile.get_by_role("region", name="Кәсіби жетістіктер")
+            expect(profile.get_by_role("heading", name="Сабақ жоспары", exact=True)).to_be_visible()
+            expect(profile.get_by_role("heading", name="Қарауға жіберілген жұмыстар")).to_be_visible()
             profile.locator("summary").filter(has_text=topic).click()
             expect(profile.get_by_text("Монтажды орындау", exact=True)).to_be_visible()
-            profile.get_by_label("Жұмыс санаты").select_option("development")
-            profile.locator("summary").filter(has_text="Портфолио сынағы").click()
+            achievements.get_by_text("Портфолио сынағы", exact=False).click()
             with admin.expect_download() as file:
-                profile.get_by_role("button", name="portfolio.pdf файлын жүктеп алу").click()
+                achievements.get_by_role("button", name="portfolio.pdf файлын жүктеп алу").click()
             assert Path(file.value.path()).read_bytes() == uploaded
             history = admin.request.get(detail + "/requests").json()
             assert history["total"] == 1 and history["items"][0]["kind"] == "planning"
