@@ -1,6 +1,6 @@
 import { api, isDemo } from '../api/client'
 import { ApiError } from '../api/errors'
-import type { Page, Period } from '../types/api'
+import type { Page } from '../types/api'
 import type { DevelopmentInput } from '../types/workspace'
 
 export type WorkKind = 'lesson' | 'development'
@@ -41,8 +41,8 @@ export const reviewService = {
   file: (id: number, admin: boolean) => api<Blob>({
     path: `/api/${admin ? 'admin' : 'specialist'}/submissions/${id}/download`, response: 'blob',
   }),
-  rating: (period: Period, signal: AbortSignal) => isDemo ? Promise.resolve([] as RatedSpecialist[]) :
-    api<RatedSpecialist[]>({ path: '/api/admin/work-rating', query: { period }, signal }),
+  rating: (signal: AbortSignal) => isDemo ? Promise.resolve([] as RatedSpecialist[]) :
+    api<RatedSpecialist[]>({ path: '/api/admin/work-rating', signal }),
   myRating: (signal: AbortSignal) => isDemo ? Promise.resolve({ lesson: 0, development: 0, rank: null }) :
     api<Score & { rank: number | null }>({ path: '/api/specialist/work-rating', signal }),
   staffFile: (signal: AbortSignal) => isDemo ? Promise.resolve(missing) :

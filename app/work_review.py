@@ -2,16 +2,19 @@ import csv
 import hashlib
 import io
 import json
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, literal, or_, select, union_all
 
-from app.models import Application, AuditLog, DevelopmentEntry, Document, User, UserProfile
+from app.models import (
+    Application, AuditLog, DevelopmentEntry, Document, TeacherLessonDraft, TeacherPdf, User, UserActivity, UserProfile,
+)
 from app.portal_api import (
-    Limit, Page, Period, PortalError, check_csrf, display_name, now, page_data, period_bounds, timestamp,
+    Limit, Page, PortalError, check_csrf, display_name, now, page_data, period_bounds, timestamp,
 )
 from app.portal_files import (
     DEVELOPMENT, LESSON, PDF_WORD, PHOTO, PHOTO_FORMATS, ROSTER, ROSTER_FORMATS, download, file_for,
@@ -21,6 +24,9 @@ from app.teacher_documents import DocumentDate
 
 WORK_KINDS = (LESSON, DEVELOPMENT)
 PHOTO_LIMIT = 4 * 1024 * 1024
+RatingPeriod = Literal["all", "day", "week", "month"]
+# UTC time when mandatory review went live on Render.
+REVIEW_ROLLOUT = datetime(2026, 12, 2, 8, 13, 11)
 
 
 class LessonCover(BaseModel):
@@ -41,16 +47,43 @@ def review_payload(item, marker, name, public_id, file_name):
             "createdAt": timestamp(item.created_at), "comment": item.decision_note}
 
 
+def saved_before_review(owner_id, item_id, updated_at, prefix):
+    earlier = select(UserActivity.user_id).where(
+        UserActivity.user_id == owner_id, UserActivity.activity_type == "work",
+        UserActivity.subject == func.concat(prefix, item_id), UserActivity.created_at < REVIEW_ROLLOUT,
+    ).exists()
+    return or_(updated_at < REVIEW_ROLLOUT, earlier)
+
+
 def rating_rows(period):
-    _, _, start, _, end = period_bounds(period)
-    lesson = func.sum(case((AuditLog.subject_type == LESSON, 1), else_=0))
-    development = func.sum(case((AuditLog.subject_type == DEVELOPMENT, 1), else_=0))
-    return select(Application.user_id.label("owner"), lesson.label("lesson"), development.label("development"),
-                  func.count().label("total")).select_from(Application).join(AuditLog, portal_marker()).join(
-        User, Application.user_id == User.id
-    ).where(AuditLog.subject_type.in_(WORK_KINDS), Application.status == "approved",
-            Application.decided_at >= start, Application.decided_at < end,
-            User.role == "applicant", User.status == "active").group_by(Application.user_id).subquery()
+    approved = select(Application.user_id.label("owner"), case((AuditLog.subject_type == LESSON, 1), else_=0).label("lesson"),
+                      case((AuditLog.subject_type == DEVELOPMENT, 1), else_=0).label("development")).select_from(Application).join(
+        AuditLog, portal_marker()
+    ).where(AuditLog.subject_type.in_(WORK_KINDS), Application.status == "approved")
+    if period == "all":
+        draft = select(TeacherLessonDraft.owner_id, literal(1), literal(0)).where(saved_before_review(
+            TeacherLessonDraft.owner_id, TeacherLessonDraft.id, TeacherLessonDraft.updated_at, "plan:",
+        ))
+        pdf = select(TeacherPdf.owner_id, literal(1), literal(0)).where(
+            TeacherPdf.created_at < REVIEW_ROLLOUT, TeacherPdf.deleted_at.is_(None),
+        )
+        reviewed_development = select(Application.id).join(AuditLog, portal_marker()).where(
+            Application.user_id == DevelopmentEntry.owner_id, AuditLog.subject_type == DEVELOPMENT,
+            AuditLog.action == func.concat("submitted:", DevelopmentEntry.id),
+            Application.status.in_(("approved", "rejected")),
+        ).exists()
+        development = select(DevelopmentEntry.owner_id, literal(0), literal(1)).where(
+            DevelopmentEntry.deleted.is_(False), ~reviewed_development,
+            saved_before_review(DevelopmentEntry.owner_id, DevelopmentEntry.id, DevelopmentEntry.updated_at, "development:"),
+        )
+        work = union_all(approved, draft, pdf, development).subquery()
+    else:
+        _, _, start, _, end = period_bounds(period)
+        work = approved.where(Application.decided_at >= start, Application.decided_at < end).subquery()
+    return select(work.c.owner, func.sum(work.c.lesson).label("lesson"),
+                  func.sum(work.c.development).label("development"), func.count().label("total")).join(
+        User, User.id == work.c.owner
+    ).where(User.role == "applicant", User.status == "active").group_by(work.c.owner).subquery()
 
 
 def mount_work_review(router, Db, Specialist, Admin):
@@ -167,7 +200,7 @@ def mount_work_review(router, Db, Specialist, Admin):
         return download(file_for(db, item.id))
 
     @router.get("/admin/work-rating")
-    def admin_rating(db: Db, _admin: Admin, period: Period = "week"):
+    def admin_rating(db: Db, _admin: Admin, period: RatingPeriod = "all"):
         scores = rating_rows(period)
         rows = db.execute(select(User.public_id, UserProfile.full_name, scores.c.lesson, scores.c.development).join(
             scores, scores.c.owner == User.id
@@ -176,7 +209,7 @@ def mount_work_review(router, Db, Specialist, Admin):
                 for uid, name, lesson, development in rows]
 
     @router.get("/specialist/work-rating")
-    def my_rating(db: Db, owner: Specialist, period: Period = "week"):
+    def my_rating(db: Db, owner: Specialist, period: RatingPeriod = "all"):
         scores = rating_rows(period)
         row = db.execute(select(scores.c.lesson, scores.c.development, scores.c.total)
                          .where(scores.c.owner == owner.id)).one_or_none()

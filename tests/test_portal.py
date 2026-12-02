@@ -6,7 +6,7 @@ import socket
 import subprocess
 import sys
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import digest, hasher, now
-from app.models import AuditLog, PasswordResetToken, ServiceRequest, User, UserProfile
+from app.models import AuditLog, DevelopmentEntry, PasswordResetToken, ServiceRequest, TeacherLessonDraft, TeacherPdf, User, UserProfile
 from test_mysql import PASSWORD, database, settings  # Shared isolated MySQL fixtures.
 
 
@@ -177,7 +177,18 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             work = specialist.request.get(origin + "/api/specialist/submissions?kind=lesson").json()["items"][0]
             assert work["status"] == "rejected" and work["comment"] == rejection["comment"]
             score = specialist.request.get(origin + "/api/specialist/work-rating").json()
-            assert score == {"lesson": 0, "development": 1, "rank": 1}
+            assert score["lesson"] == 0 and score["development"] == 1
+            with Session(database) as db, db.begin():
+                old_date = datetime(2026, 1, 1)
+                db.get(TeacherLessonDraft, draft.json()["id"]).updated_at = old_date
+                reviewed = db.get(DevelopmentEntry, development.json()["id"])
+                reviewed.updated_at = old_date
+                db.add(DevelopmentEntry(owner_id=reviewed.owner_id, updated_at=old_date,
+                                         record={"kind": "courses", "title": "Сақталған курс"}))
+            score = specialist.request.get(origin + "/api/specialist/work-rating").json()
+            assert score["lesson"] == 1 and score["development"] == 2
+            chart = admin.request.get(origin + "/api/admin/work-rating").json()
+            assert chart and all(row["lesson"] + row["development"] >= 3 for row in chart[:1])
             assert specialist.request.get(origin + f'/api/applications/{lesson.json()["id"]}/documents').status == 404
             roster = origin + "/api/admin/staff-file"
             csv_file = b"name,group\r\nTeacher,1\r\n"
@@ -199,6 +210,10 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
                                           data={"fields": {"topic": topic, "date": "2026-12-02", "group": "Т-1"}, "language": "kk"})
             assert pdf.status == 201, pdf.text()
             pdf_id = pdf.json()["id"]
+            with Session(database) as db, db.begin():
+                db.get(TeacherPdf, pdf_id).created_at = datetime(2026, 1, 1)
+            score = specialist.request.get(origin + "/api/specialist/work-rating").json()
+            assert score["lesson"] == 2 and score["development"] == 2
             assert admin.request.get(work_url + "?kind=pdfs").json()["items"][0]["id"] == pdf_id
             assert admin.request.get(work_url + f"/pdfs/{pdf_id}/download").body().startswith(b"%PDF-")
             admin.goto(origin + "/admin/users")
@@ -217,7 +232,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert history["total"] == 1 and history["items"][0]["kind"] == "planning"
             assert admin.request.get(origin + "/api/admin/requests").json()["total"] >= 1
             headers = {"Origin": origin, "X-CSRF-Token": csrf}
-            question = "Сабақ жоспарына бағалау өлшемін қалай қосамын?"
+            question = f"Сабақ жоспарына бағалау өлшемін қалай қосамын? {suffix}"
             specialist.goto(origin + "/dashboard?section=support")
             request_form = specialist.locator("#support-request")
             request_form.locator('[name="message"]').fill(question)
@@ -226,7 +241,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert submitted.value.status == 201
             request_id = submitted.value.json()["id"]
             reply_url = origin + f"/api/admin/requests/{request_id}/reply"
-            reply_text = "Сабақ жоспарына бағалау өлшемдерін қосыңыз."
+            reply_text = f"Сабақ жоспарына бағалау өлшемдерін қосыңыз. {suffix}"
             assert specialist.request.put(reply_url, data={"message": reply_text},
                                           headers={"Origin": origin, "X-CSRF-Token": specialist_csrf}).status == 403
             assert admin.request.put(reply_url, data={"message": reply_text}).status == 403

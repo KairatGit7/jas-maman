@@ -21,8 +21,9 @@ export function Overview({ statistics = false }: { statistics?: boolean }) {
   const { t, number } = useText()
   const [period, setPeriod] = useState<Period>('week')
   const fetchOverview = useCallback((signal: AbortSignal) =>
-    Promise.all([adminService.statistics(period, signal), reviewService.rating(period, signal)]), [period])
+    adminService.statistics(period, signal), [period])
   const result = useResource(fetchOverview)
+  const rating = useResource(reviewService.rating)
   return <section id="statistics" tabIndex={-1} className="overview">
     <div className="overview-head">
       <div><h1>{t(statistics ? 'statistics' : 'overview')}</h1><p>{t(statistics ? 'statisticsHelp' : 'overviewHelp')}</p></div>
@@ -37,13 +38,15 @@ export function Overview({ statistics = false }: { statistics?: boolean }) {
       {!statistics && <dl className="panel metrics">
         {metrics.map(([key, context, Icon]) => <div className="metric" key={key}>
           <dt><Icon aria-hidden="true" />{t(key)}</dt>
-          <dd>{number(result.data![0][key])}</dd>
+          <dd>{number(result.data![key])}</dd>
           <div className="metric-note">{t(context)}</div>
         </div>)}
       </dl>}
-      <Rating rows={result.data[1]} />
-      <Trend points={result.data[0].points} />
     </>}
+    {rating.loading && <div className="panel overview-loading"><Loading /></div>}
+    {rating.error ? <Retry message={t(errorMessage(rating.error))} retry={rating.refresh} /> : null}
+    {rating.data && <Rating rows={rating.data} />}
+    {result.data && <Trend points={result.data.points} />}
   </section>
 }
 function Trend({ points }: { points: Statistics['points'] }) {
