@@ -32,9 +32,6 @@ export const reviewService = {
   submitDevelopment: (id: string) => isDemo ? unavailable() : api<{ id: number }>({
     path: `/api/specialist/development/${encodeURIComponent(id)}/submit`, method: 'POST',
   }),
-  submitSavedLesson: (id: string) => isDemo ? unavailable() : api<{ id: number }>({
-    path: `/api/specialist/submissions/lessons/${encodeURIComponent(id)}`, method: 'POST',
-  }),
   queue: (page: number, owner: string, status: WorkStatus | '', signal: AbortSignal, kind?: WorkKind) =>
     isDemo ? Promise.resolve(noItems(page)) : api<Page<Submission>>({
       path: '/api/admin/submissions', query: { page, ...(owner && { owner }), ...(status && { status }), ...(kind && { kind }) },

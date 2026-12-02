@@ -34,6 +34,12 @@ def portal_marker():
                 AuditLog.action.startswith("submitted"))
 
 
+def has_profile_photo(owner_id):
+    return select(AuditLog.id).where(
+        AuditLog.actor_id == owner_id, AuditLog.subject_type == PHOTO, AuditLog.action == "submitted",
+    ).exists()
+
+
 def is_portal_record(db, item):
     return db.scalar(select(AuditLog.id).where(
         AuditLog.subject_id == item.id, AuditLog.subject_type.in_(PORTAL_KINDS),

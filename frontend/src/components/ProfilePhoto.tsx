@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { photoTypes } from '../features/specialist/files'
 import { useText } from '../i18n/preferences'
 
-export function ProfilePhoto({ hasPhoto, profileName, load, version = 0 }: {
-  hasPhoto: boolean; profileName: string; load: (signal: AbortSignal) => Promise<Blob>; version?: number
+export function ProfilePhoto({ hasPhoto, profileName, load, version = 0, decorative = false }: {
+  hasPhoto: boolean; profileName: string; load: (signal: AbortSignal) => Promise<Blob>; version?: number; decorative?: boolean
 }) {
   const { t } = useText()
   const [url, setUrl] = useState<string>()
@@ -20,6 +20,6 @@ export function ProfilePhoto({ hasPhoto, profileName, load, version = 0 }: {
   }, [hasPhoto, load, version])
   const parts = profileName.trim().split(/\s+/)
   const initials = [parts[0]?.[0], parts.length > 1 ? parts.at(-1)?.[0] : ''].join('').toLocaleUpperCase()
-  return <span className="profile-photo">{hasPhoto && url ? <img src={url} alt={t('photo') + ' · ' + profileName}
+  return <span className="profile-photo">{hasPhoto && url ? <img src={url} alt={decorative ? '' : t('photo') + ' · ' + profileName}
     onError={() => setUrl(undefined)} /> : <span aria-hidden="true">{initials}</span>}</span>
 }

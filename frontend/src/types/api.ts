@@ -14,6 +14,7 @@ export interface SessionUser {
 export interface LoginInput { identifier: string; password: string }
 export interface RegisterInput { fullName: string; email: string; username: string; password: string }
 export interface Specialist {
+  hasPhoto: boolean
   id: string
   fullName: string
   displayName: string
@@ -23,7 +24,6 @@ export interface Specialist {
   registeredAt: string
 }
 export interface SpecialistDetail extends Specialist {
-  hasPhoto: boolean
   email: string
   role: Role
   phone: string | null

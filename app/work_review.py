@@ -41,6 +41,36 @@ class ReviewInput(BaseModel):
     comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
+def lesson_cover(fields):
+    course_group = fields.get("courseGroup") or ", ".join(filter(None, (fields.get("course"), fields.get("group"))))
+    try:
+        return LessonCover.model_validate({"date": fields.get("date"), "courseGroup": course_group})
+    except ValueError as error:
+        raise PortalError(422, "VALIDATION_FAILED") from error
+
+
+def lesson_filename(title):
+    return re.sub(r"[\\/\x00-\x1f]", "-", title).strip()[:150] + ".pdf"
+
+
+def register_lesson_file(db, owner_id, cover, name, mime, content, *, title=None, imported_at=None, action=None):
+    statement = cover.model_dump_json()
+    if action is None:
+        fingerprint = hashlib.sha256(statement.encode() + b"\0" + content).hexdigest()[:40]
+        action = f"submitted:{fingerprint}"
+    db.scalar(select(User.id).where(User.id == owner_id).with_for_update())
+    previous = db.scalar(select(Application).join(AuditLog, portal_marker()).where(
+        AuditLog.subject_type == LESSON, AuditLog.action == action, Application.user_id == owner_id,
+    ).order_by(Application.id.desc()).limit(1).with_for_update())
+    if previous is not None and (imported_at is not None or previous.status != "rejected"):
+        return previous.id, False
+    item = open_record(db, owner_id, LESSON, title or name, statement, action=action)
+    if imported_at is not None:
+        item.created_at = imported_at
+    record_file(db, item, name, mime, content)
+    return item.id, True
+
+
 def review_payload(item, marker, name, public_id, file_name):
     return {"id": item.id, "kind": "lesson" if marker == LESSON else "development",
             "title": item.title, "detail": json.loads(item.statement), "status": item.status,
@@ -97,7 +127,8 @@ def mount_work_review(router, Db, Specialist, Admin):
             filters.append(Application.status == status)
         if kind:
             filters.append(AuditLog.subject_type == (LESSON if kind == "lesson" else DEVELOPMENT))
-        rows = db.execute(rows.where(*filters).order_by(Application.id.desc()).offset((page - 1) * limit).limit(limit))
+        rows = db.execute(rows.where(*filters).order_by(Application.created_at.desc(), Application.id.desc())
+                          .offset((page - 1) * limit).limit(limit))
         return page_data([review_payload(*row) for row in rows], db.scalar(count.where(*filters)), page, limit)
 
     def find_work(db, identifier, owner_id=None, *, lock=False):
@@ -116,21 +147,6 @@ def mount_work_review(router, Db, Specialist, Admin):
                 page: Page = 1, limit: Limit = 10):
         return list_work(db, page, limit, owner.public_id, kind=kind)
 
-    def submit_lesson_file(db, owner, cover, name, mime, content, title=None):
-        statement = cover.model_dump_json()
-        fingerprint = hashlib.sha256(statement.encode() + b"\0" + content).hexdigest()[:40]
-        action = f"submitted:{fingerprint}"
-        db.scalar(select(User.id).where(User.id == owner.id).with_for_update())
-        previous = db.scalar(select(Application).join(AuditLog, portal_marker()).where(
-            AuditLog.subject_type == LESSON, AuditLog.action == action, Application.user_id == owner.id,
-        ).order_by(Application.id.desc()).limit(1).with_for_update())
-        if previous is not None and previous.status != "rejected":
-            return {"id": previous.id}
-        item = open_record(db, owner.id, LESSON, title or name, statement, action=action)
-        record_file(db, item, name, mime, content)
-        db.commit()
-        return {"id": item.id}
-
     @router.post("/specialist/submissions/lessons", status_code=201)
     async def submit_lesson(request: Request, db: Db, owner: Specialist):
         check_csrf(request, session_only=True)
@@ -140,7 +156,9 @@ def mount_work_review(router, Db, Specialist, Admin):
                 name, mime, content = await read_file(form.get("file"), PDF_WORD)
         except ValueError as error:
             raise PortalError(422, "VALIDATION_FAILED") from error
-        return submit_lesson_file(db, owner, cover, name, mime, content)
+        identifier, _ = register_lesson_file(db, owner.id, cover, name, mime, content)
+        db.commit()
+        return {"id": identifier}
 
     @router.post("/specialist/submissions/lessons/{identifier}", status_code=201)
     def submit_saved_lesson(identifier: UUID, request: Request, db: Db, owner: Specialist):
@@ -151,14 +169,11 @@ def mount_work_review(router, Db, Specialist, Admin):
         ))
         if row is None:
             raise PortalError(404, "NOT_FOUND")
-        fields = row.snapshot["fields"]
-        course_group = fields.get("courseGroup") or ", ".join(filter(None, (fields.get("course"), fields.get("group"))))
-        try:
-            cover = LessonCover.model_validate({"date": fields.get("date"), "courseGroup": course_group})
-        except ValueError as error:
-            raise PortalError(422, "VALIDATION_FAILED") from error
-        name = re.sub(r"[\\/\x00-\x1f]", "-", row.title).strip()[:150] + ".pdf"
-        return submit_lesson_file(db, owner, cover, name, "application/pdf", pdf_content(row, request), title=row.title)
+        content = pdf_content(row, request.app.state.settings.upload_dir.resolve())
+        submission_id, _ = register_lesson_file(db, owner.id, lesson_cover(row.snapshot["fields"]),
+                                               lesson_filename(row.title), "application/pdf", content, title=row.title)
+        db.commit()
+        return {"id": submission_id}
 
     @router.post("/specialist/development/{identifier}/submit", status_code=201)
     def submit_development(identifier: UUID, request: Request, db: Db, owner: Specialist):

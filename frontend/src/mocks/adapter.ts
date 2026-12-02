@@ -198,8 +198,8 @@ export async function mockRequest(request: ApiRequest) {
     const matches = users.map(detail).filter(user => [user.fullName, user.username, user.email].some(value => value.toLowerCase().includes(search)))
     matches.sort((a, b) => query?.sort === 'name' ? a.displayName.localeCompare(b.displayName, 'kk') :
       query?.sort === 'activity' ? b.requestCount - a.requestCount : b.registeredAt.localeCompare(a.registeredAt))
-    return paginate(matches.map(({ id, fullName, displayName, username, status, requestCount, registeredAt }) =>
-      ({ id, fullName, displayName, username, status, requestCount, registeredAt })), query)
+    return paginate(matches.map(({ id, fullName, displayName, username, status, requestCount, registeredAt, hasPhoto }) =>
+      ({ id, fullName, displayName, username, status, requestCount, registeredAt, hasPhoto })), query)
   }
   const [, , , , id, action, category, workId, download] = path.split('/')
   const user = users.find(item => item.id === decodeURIComponent(id ?? ''))

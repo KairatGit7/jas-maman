@@ -144,6 +144,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             listing = admin.request.get(origin + f"/api/admin/users?q={username}&sort=activity").json()
             assert [item["id"] for item in listing["items"]] == [user["id"]]
             assert "email" not in listing["items"][0] and listing["items"][0]["requestCount"] == 1
+            assert listing["items"][0]["hasPhoto"] is False
             detail = origin + f'/api/admin/users/{user["id"]}'
             assert admin.request.get(detail).json()["hasPhoto"] is False
             assert admin.request.get(detail + "/photo").status == 404
@@ -258,7 +259,9 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert submitted["total"] == 2 and all(row["kind"] == "lesson" for row in submitted["items"])
             admin.goto(origin + "/admin/users")
             admin.get_by_role("searchbox").fill(email)
-            admin.get_by_role("button", name=re.compile(username)).click()
+            user_row = admin.get_by_role("button", name=re.compile(username))
+            expect(user_row.locator("img")).to_have_js_property("naturalWidth", 1)
+            user_row.click()
             profile = admin.get_by_role("dialog")
             expect(profile.get_by_text(email, exact=True)).to_be_visible()
             portrait = profile.locator(".specialist-profile img")

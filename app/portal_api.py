@@ -155,11 +155,11 @@ def display_name(full_name):
     return " ".join(full_name.split()[:2])
 
 
-def specialist_payload(user, full_name, count):
+def specialist_payload(user, full_name, count, has_photo):
     return {
         "id": user.public_id, "fullName": full_name, "displayName": display_name(full_name),
         "username": user.username, "status": user.status, "requestCount": count,
-        "registeredAt": timestamp(user.created_at),
+        "registeredAt": timestamp(user.created_at), "hasPhoto": bool(has_photo),
     }
 
 
@@ -190,7 +190,7 @@ def get_portal_user(db, identifier, *, specialist_only=False, lock=False):
 
 
 def specialist_detail(db, user):
-    from app.portal_files import PHOTO, latest_file_record
+    from app.portal_files import has_profile_photo
 
     _, _, _, today, end = period_bounds("day")
     owned = ServiceRequest.user_id == user.id
@@ -199,11 +199,11 @@ def specialist_detail(db, user):
         owned, ServiceRequest.created_at >= today, ServiceRequest.created_at < end,
     ))
     return {
-        **specialist_payload(user, user.profile.full_name, total), "email": user.email,
+        **specialist_payload(user, user.profile.full_name, total, db.scalar(select(has_profile_photo(user.id)))),
+        "email": user.email,
         "lastActiveAt": timestamp(user.last_active_at), "todayRequestCount": daily,
         "role": "admin" if user.role == "admin" else "specialist",
         "phone": user.profile.phone, "city": user.profile.city,
-        "hasPhoto": latest_file_record(db, PHOTO, user.id) is not None,
     }
 
 
@@ -410,9 +410,12 @@ def make_portal_router(get_db):
     @router.get("/admin/users")
     def specialists(db: Db, _admin: Admin, q: Annotated[str, Query(max_length=120)] = "",
                     sort: Literal["recent", "name", "activity"] = "recent", page: Page = 1, limit: Limit = 20):
+        from app.portal_files import has_profile_photo
+
         total_requests = (select(func.count()).select_from(ServiceRequest)
                           .where(ServiceRequest.user_id == User.id).correlate(User).scalar_subquery())
-        joined = select(User, UserProfile.full_name, total_requests.label("request_count")).join(UserProfile)
+        joined = select(User, UserProfile.full_name, total_requests.label("request_count"),
+                        has_profile_photo(User.id).label("has_photo")).join(UserProfile)
         counter = select(func.count()).select_from(User).join(UserProfile)
         filters = []
         if q.strip():

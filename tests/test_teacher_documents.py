@@ -13,10 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.import_lesson_reviews import import_lesson_reviews
 from app.main import create_app
-from app.models import TeacherPdf
+from app.models import TeacherPdf, User
 from test_mysql import PASSWORD, database, settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -225,7 +227,7 @@ def running_portal(origin, port, settings, directory):
             server.wait(timeout=15)
 
 
-def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
+def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database, tmp_path):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -247,80 +249,66 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
         first.on("pageerror", lambda error: errors.append(str(error)))
         with running_portal(origin, port, settings, tmp_path):
             with httpx.Client(base_url=origin) as client:
-                username, _ = login(client)
+                username, headers = login(client)
+                saved = {"fields": {
+                    **START_FIELDS, "topic": lesson_title, "courseGroup": "2-курс, Т-21", "discipline": "Технология",
+                    "lessonType": "Практика", "goals": "Мәтінді оқу", "outcomes": "Білімді қолдану", "resources": "Оқу құралы",
+                }, "stages": [{"name": "Кіріспе", "planned": "Құралдарды дайындау",
+                               "teacher": "Жалғауды көрсету", "learner": "Кабельді жалғау", "assessment": "", "resources": ""}]}
+                legacy_draft = client.post(DRAFTS, headers=headers, json=saved)
+                assert legacy_draft.status_code == 201
+                existing_pdf = client.post(LESSONS, headers=headers, json={**saved, "language": "kk"})
+                assert existing_pdf.status_code == 201
+                no_pdf = client.post(DRAFTS, headers=headers, json={
+                    **saved, "fields": {**saved["fields"], "topic": "Бұрын сақталған жоспар"},
+                })
+                assert no_pdf.status_code == 201
+                metadata_only = client.post(DRAFTS, headers=headers, json={
+                    "fields": {"topic": "Толтырылмаған жоба", "date": "2026-11-25", "courseGroup": "Т-21"}, "stages": [],
+                })
+                assert metadata_only.status_code == 201
+                with Session(database) as db, db.begin():
+                    owner_id = db.scalar(select(User.id).where(User.username == username))
+                    assert import_lesson_reviews(db, tmp_path / "private_uploads", owner_id=owner_id) == (1, 1)
+                with Session(database) as db, db.begin():
+                    assert import_lesson_reviews(db, tmp_path / "private_uploads", owner_id=owner_id) == (0, 0)
+                history = client.get("/api/specialist/submissions?kind=lesson").json()
+                assert {row["title"] for row in history["items"]} == {lesson_title, "Бұрын сақталған жоспар"}
+                assert all(row["status"] == "submitted" for row in history["items"])
+                assert client.get("/api/specialist/work-rating").json()["lesson"] == 0
             browser_login(first, username)
             first.get_by_role("link", name="Жаңа жоспар", exact=True).click()
-            teacher_name = first.get_by_label("Оқытушы", exact=True)
-            expect(teacher_name).to_have_attribute("placeholder", NAME)
+            date_field = first.get_by_label("Күні", exact=True)
             course_group = first.get_by_label("Курс, топ", exact=True)
-            expect(course_group).to_have_count(1)
-            stage_table = first.get_by_role("table", name="Сабақ кезеңдері")
-            stage_columns = ("Сабақ кезеңдері", "Жоспарланған іс-әрекет",
-                             "Оқытушының іс-әрекеті", "Студенттің іс-әрекеті", "Бағалау")
-            expect(stage_table.get_by_role("columnheader")).to_have_text(list(stage_columns))
-            for heading in ("Курс", "Топ"):
-                expect(first.get_by_label(heading, exact=True)).to_have_count(0)
-            for heading in ("Мақсаттар мен ресурстар", "Сабақ барысы", "Бағалау және қорытынды"):
-                expect(first.get_by_text(heading, exact=True)).to_have_count(0)
+            expect(first.locator(".teacher-document-form").get_by_role("textbox")).to_have_count(2)
+            expect(first.get_by_role("heading", name="Сабақ мазмұны")).to_have_count(0)
+            expect(first.get_by_role("table")).to_have_count(0)
+            expect(first.get_by_role("button", name="PDF жасау")).to_have_count(0)
+            expect(first.get_by_role("button", name="Қарауға жіберу")).to_have_count(0)
+            expect(first.get_by_label("Сабақ жоспарының файлы", exact=False)).to_have_count(1)
             first.get_by_role("button", name="Патч-панель сабағының үлгісі").click()
-            expect(teacher_name).to_have_value("Ахасов Есбол Багланбекулы")
             expect(course_group).to_have_value("1-курс, RET-61b")
-            expect(first.get_by_label("Күні", exact=True)).to_have_value("17.11.2026")
-            expect(first.get_by_label("Қатысқандар")).to_have_value("")
-            expect(first.get_by_label("Бағалау өлшемдері")).to_have_value("Патч-панельдің құрылысын және қызметін біледі.")
-            first.get_by_role("button", name="PDF жасау").click()
-            listing = first.locator(".teacher-pdf-list")
-            expect(listing.get_by_text("Патч-панельді монтаждау, жалғау")).to_be_visible()
-            with first.expect_download() as example_download:
-                listing.get_by_role("button", name="PDF жүктеп алу").click()
-            example_text, _ = read_text(Path(example_download.value.path()).read_bytes())
-            headings = ("Бағалау өлшемдері", "Құндылықтарды қалыптастыру", "Күтілетін нәтиже", "Ресурстар")
-            positions = [example_text.index(heading) for heading in headings]
-            assert positions == sorted(positions)
-            assert "Ахасов Есбол Багланбекулы" in example_text
-            with first.expect_response(lambda response: "/api/specialist/submissions/lessons/" in response.url) as submitted:
-                listing.get_by_role("button", name="Қарауға жіберу").click()
-            assert submitted.value.status == 201, submitted.value.text()
-            expect(listing.get_by_text("Жұмыс әкімшіге қарауға жіберілді.")).to_be_visible()
-            listing.get_by_role("button", name="PDF құжатын жою").click()
-            first.get_by_role("dialog").get_by_role("button", name="Жою", exact=True).click()
-            expect(listing.get_by_text("Патч-панельді монтаждау, жалғау")).to_have_count(0)
+            expect(date_field).to_have_value("17.11.2026")
             first.get_by_role("button", name="Жаңа жоспар", exact=True).click()
-            expect(first.get_by_role("button", name="Алдын ала қарау")).to_have_count(0)
-            expect(first.locator(".teacher-document-form").get_by_role("button", name="DOCX", exact=True)).to_have_count(0)
+            expect(course_group).to_have_value("")
+            expect(date_field).to_have_value("")
             templates = first.get_by_role("complementary", name="Сабақ жоспарының үлгілері")
             expect(templates.get_by_role("listitem")).to_have_count(5)
-            first.get_by_role("button", name="PDF жасау").click()
-            expect(first.get_by_text("Міндетті жолдарды толтырыңыз.")).to_be_visible()
-            fields = {
-                "Курс, топ": "2-курс, Т-21", "Күні": "25.11.2026", "Сабақтың тақырыбы": lesson_title,
-                "Модуль / пән атауы": "Технология",
-                "Сабақтың типі": "Практика", "Сабақтың мақсаты, міндеттері": "Мәтінді оқу",
-                "Күтілетін нәтиже": "Білімді қолдану",
-            }
-            for label, value in fields.items():
-                first.get_by_label(label, exact=True).fill(value)
-            first.get_by_label("Ресурстар", exact=True).fill("Оқу құралы")
-            stage_values = ("Кіріспе", "Құралдарды дайындау", "Жалғауды көрсету", "Кабельді жалғау", "Тестермен тексеру")
-            for label, value in zip(stage_columns, stage_values):
-                stage_table.get_by_label(f"{label} · 1", exact=True).fill(value)
-            first.get_by_role("button", name="Кезең қосу").click()
-            expect(stage_table.get_by_label("Сабақ кезеңдері · 2")).to_be_visible()
-            stage_table.get_by_role("button", name="Кезеңді жою · 2").click()
-            date_field = first.get_by_label("Күні", exact=True)
+            first.locator(".saved-lesson-drafts summary").click()
+            first.locator(".saved-lesson-drafts").get_by_role("button", name=lesson_title).click()
+            expect(course_group).to_have_value("2-курс, Т-21")
             expect(date_field).to_have_attribute("placeholder", "КК.АА.ЖЖЖЖ")
             date_field.fill("30.02.2026")
             first.get_by_role("button", name="Жобаны сақтау").click()
             expect(first.get_by_text("Дұрыс күнді КК.АА.ЖЖЖЖ пішімінде енгізіңіз.")).to_be_visible()
-            date_field.fill("25.11.2026")
+            date_field.fill("26.11.2026")
             first.get_by_role("button", name="Жобаны сақтау").click()
             expect(first.get_by_text("Сабақ жоспары сақталды.")).to_be_visible()
-            assert first.request.get(origin + DRAFTS).json()[0]["fields"]["date"] == START_FIELDS["date"]
+            snapshot = next(row for row in first.request.get(origin + DRAFTS).json() if row["id"] == legacy_draft.json()["id"])
+            assert snapshot["fields"]["date"] == "2026-11-26" and snapshot["stages"][0]["planned"] == "Құралдарды дайындау"
             first.reload()
-            expect(date_field).to_have_value("25.11.2026")
+            expect(date_field).to_have_value("26.11.2026")
             expect(course_group).to_have_value("2-курс, Т-21")
-            expect(stage_table.get_by_label("Жоспарланған іс-әрекет · 1")).to_have_value("Құралдарды дайындау")
-            first.get_by_role("button", name="PDF жасау").click()
             listing = first.locator(".teacher-pdf-list")
             expect(listing.get_by_text(lesson_title, exact=True)).to_be_visible()
             assert listing.bounding_box()["x"] > first.locator(".teacher-document-form").bounding_box()["x"]
@@ -328,7 +316,15 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
                 listing.get_by_role("button", name="PDF жүктеп алу").click()
             words = read_text(Path(download.value.path()).read_bytes())[0]
             assert NAME in words and "25.11.2026" in words and "2-курс, Т-21" in words
-            assert all(text in " ".join(words.split()) for text in (*stage_columns, *stage_values))
+            first.get_by_label("Сабақ жоспарының файлы", exact=False).set_input_files({
+                "name": "uploaded-lesson.pdf", "mimeType": "application/pdf", "buffer": Path(download.value.path()).read_bytes(),
+            })
+            upload_form = first.locator("form").filter(has=first.get_by_role("heading", name="Сабақ жоспарын жүктеу"))
+            with first.expect_response(lambda response: response.url.endswith("/api/specialist/submissions/lessons")
+                                       and response.request.method == "POST") as submission:
+                upload_form.get_by_role("button", name="Жүктеу", exact=True).click()
+            assert submission.value.status == 201
+            expect(first.get_by_text("uploaded-lesson.pdf", exact=True)).to_be_visible()
 
             expect(first.locator('nav a[href*="lesson-start"]')).to_have_count(0)
             first.goto(origin + "/dashboard?section=lesson-start")
@@ -344,7 +340,7 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             mobile.goto(origin + "/dashboard?section=lesson")
             listing = mobile.locator(".teacher-pdf-list")
             expect(listing.get_by_text(lesson_title)).to_be_visible()
-            expect(mobile.get_by_label("Оқытушы", exact=True)).to_have_attribute("placeholder", NAME)
+            expect(mobile.locator(".teacher-document-form").get_by_role("textbox")).to_have_count(2)
             assert listing.bounding_box()["y"] > mobile.locator(".teacher-document-form").bounding_box()["y"]
             assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
             expect(mobile.locator("html")).to_have_css("color-scheme", "light")

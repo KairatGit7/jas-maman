@@ -123,11 +123,10 @@ def draft_metadata(row: TeacherLessonDraft) -> dict:
     return {**row.snapshot, "id": row.id, "updatedAt": timestamp(row.updated_at)}
 
 
-def pdf_content(row: TeacherPdf, request: Request) -> bytes:
+def pdf_content(row: TeacherPdf, storage: Path) -> bytes:
     try:
         content = row.content
         if content is None:
-            storage = request.app.state.settings.upload_dir.resolve()
             content = read_teacher_pdf(storage, row.storage_key, row.size_bytes)
         elif len(content) != row.size_bytes or not content.startswith(b"%PDF-"):
             raise ValueError("Invalid stored PDF")
@@ -140,7 +139,7 @@ def pdf_content(row: TeacherPdf, request: Request) -> bytes:
 
 
 def pdf_download(row: TeacherPdf, request: Request) -> Response:
-    return Response(pdf_content(row, request), media_type="application/pdf",
+    return Response(pdf_content(row, request.app.state.settings.upload_dir.resolve()), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{row.id}.pdf"'})
 
 

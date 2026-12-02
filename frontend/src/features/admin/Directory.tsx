@@ -1,6 +1,7 @@
 import { ArrowDownUp, ChevronLeft, ChevronRight, Search, UsersRound } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Loading, Retry } from '../../components/Feedback'
+import { ProfilePhoto } from '../../components/ProfilePhoto'
 import { useResource } from '../../hooks/useResource'
 import { errorMessage, useText } from '../../i18n/preferences'
 import { adminService } from '../../services/admin'
@@ -31,8 +32,10 @@ export function Pagination({ page, total, limit, change }: {
 }
 function UserRow({ user, open }: { user: Specialist; open: () => void }) {
   const { t, number } = useText()
+  const loadPhoto = useCallback((signal: AbortSignal) => adminService.photo(user.id, signal), [user.id])
   return <li><button className="user-row" type="button" onClick={open}>
-    <Avatar name={user.displayName} />
+    {user.hasPhoto ? <ProfilePhoto hasPhoto profileName={user.displayName} load={loadPhoto} decorative /> :
+      <Avatar name={user.displayName} />}
     <span className="user-data"><strong>{user.displayName}</strong><span className="user-handle">@{user.username}</span><UserStatus status={user.status} /></span>
     <span className="user-count" title={t('requestCount', { count: number(user.requestCount) })}>
       <span className="sr-only">{t('requestCount', { count: number(user.requestCount) })}</span>
