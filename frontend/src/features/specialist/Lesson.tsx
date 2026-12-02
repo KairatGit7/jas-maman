@@ -193,7 +193,7 @@ export function LessonPage() {
           <ActionFeedback action={upload} />
         </form>
         <SubmissionHistory key={submissionVersion} kind="lesson" />
-        <TeacherPdfList files={files} />
+        <TeacherPdfList files={files} submitted={() => setSubmissionVersion(value => value + 1)} />
         <LessonTemplates />
       </div>
     </div>

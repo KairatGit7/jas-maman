@@ -193,6 +193,7 @@
 .teacher-pdf-list, .teacher-pdf-row { min-width: 0; }
 .teacher-pdf-list .workspace-list { max-height: 36rem; overflow-y: auto; }
 .teacher-pdf-row .workspace-row-body { overflow-wrap: anywhere; }
+.teacher-pdf-submit { display: inline-block; margin-top: 6px; text-align: start; }
 .teacher-pdf-list .teacher-pdf-row { padding: 16px; margin-top: 12px; border: 1px solid #c1c7d5; border-radius: 12px; align-items: center; }
 .teacher-pdf-list .teacher-pdf-row:last-child { border-bottom: 1px solid #c1c7d5; }
 .teacher-pdf-actions .icon-button { border: 1px solid var(--line); border-radius: 50%; }

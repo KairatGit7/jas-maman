@@ -123,7 +123,7 @@ def draft_metadata(row: TeacherLessonDraft) -> dict:
     return {**row.snapshot, "id": row.id, "updatedAt": timestamp(row.updated_at)}
 
 
-def pdf_download(row: TeacherPdf, request: Request) -> Response:
+def pdf_content(row: TeacherPdf, request: Request) -> bytes:
     try:
         content = row.content
         if content is None:
@@ -136,7 +136,11 @@ def pdf_download(row: TeacherPdf, request: Request) -> Response:
     except OSError:
         logger.exception("Teacher PDF read failed")
         raise PortalError(500, "INTERNAL_ERROR") from None
-    return Response(content, media_type="application/pdf",
+    return content
+
+
+def pdf_download(row: TeacherPdf, request: Request) -> Response:
+    return Response(pdf_content(row, request), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{row.id}.pdf"'})
 
 

@@ -128,6 +128,14 @@ def test_teacher_pdf_mysql_ownership_validation_and_storage(settings, database, 
         assert count > 1 and all(value in words for value in (LETTERS, NAME, "СОҢҒЫЖОЛ", "ТЕКСЕРУ", "<b> &"))
         assert [item["id"] for item in client.get(LESSONS).json()] == [plan["id"]]
         assert [item["id"] for item in client.get(STARTS).json()] == [start["id"]]
+        submit_path = f"/api/specialist/submissions/lessons/{plan['id']}"
+        assert stranger.post(submit_path, headers=other_headers).status_code == 404
+        first_submission = client.post(submit_path, headers=headers)
+        assert first_submission.status_code == 201, first_submission.text
+        assert client.post(submit_path, headers=headers).json() == first_submission.json()
+        history = client.get("/api/specialist/submissions?kind=lesson").json()
+        assert history["total"] == 1 and history["items"][0]["detail"]["courseGroup"] == "2, Т-21"
+        assert client.get(f'/api/specialist/submissions/{first_submission.json()["id"]}/download').content == response.content
 
         draft_data = {"fields": {"topic": "Черновик"}, "stages": []}
         result = client.post(DRAFTS, headers=headers, json=draft_data)
@@ -270,6 +278,10 @@ def test_teacher_pdf_browser_and_process_restart(settings, tmp_path):
             positions = [example_text.index(heading) for heading in headings]
             assert positions == sorted(positions)
             assert "Ахасов Есбол Багланбекулы" in example_text
+            with first.expect_response(lambda response: "/api/specialist/submissions/lessons/" in response.url) as submitted:
+                listing.get_by_role("button", name="Қарауға жіберу").click()
+            assert submitted.value.status == 201, submitted.value.text()
+            expect(listing.get_by_text("Жұмыс әкімшіге қарауға жіберілді.")).to_be_visible()
             listing.get_by_role("button", name="PDF құжатын жою").click()
             first.get_by_role("dialog").get_by_role("button", name="Жою", exact=True).click()
             expect(listing.get_by_text("Патч-панельді монтаждау, жалғау")).to_have_count(0)

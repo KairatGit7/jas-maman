@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
+import { reviewService } from '../../services/reviews'
 import { workspaceService } from '../../services/workspace'
 import type { TeacherPdf } from '../../types/workspace'
 import { downloadBlob } from './files'
@@ -12,7 +13,7 @@ export function useTeacherPdfs() {
   return useResource(workspaceService.teacherPdfs)
 }
 
-export function TeacherPdfList({ files }: { files: ReturnType<typeof useTeacherPdfs> }) {
+export function TeacherPdfList({ files, submitted }: { files: ReturnType<typeof useTeacherPdfs>; submitted: () => void }) {
   const { t, date, number } = useText()
   const action = useWorkspaceAction()
   const [pendingDelete, setPendingDelete] = useState<TeacherPdf>()
@@ -38,6 +39,9 @@ export function TeacherPdfList({ files }: { files: ReturnType<typeof useTeacherP
             <time dateTime={item.createdAt}>{date(item.createdAt, true)}</time>
             <span>{t('pdfSize', { count: number(Math.max(1, Math.round(item.sizeBytes / 1024))) })}</span>
           </div>
+          <button type="button" className="text-link teacher-pdf-submit" disabled={action.busy}
+            onClick={() => void action.act(() => reviewService.submitSavedLesson(item.id), 'workSent')
+              .then(result => { if (result) submitted() })}>{t('sendForReview')}</button>
         </div>
         <div className="teacher-pdf-actions">
           <button type="button" className="icon-button" title={t('downloadPdf')} aria-label={t('downloadPdf')}

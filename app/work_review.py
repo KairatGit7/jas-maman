@@ -2,6 +2,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import case, func, literal, or_, select, union_all
 
 from app.models import (
-    Application, AuditLog, DevelopmentEntry, Document, User, UserActivity, UserProfile,
+    Application, AuditLog, DevelopmentEntry, Document, TeacherPdf, User, UserActivity, UserProfile,
 )
 from app.portal_api import (
     Limit, Page, PortalError, check_csrf, get_portal_user, now, page_data, period_bounds, timestamp,
@@ -20,7 +21,7 @@ from app.portal_files import (
     DEVELOPMENT, LESSON, PDF_WORD, PHOTO, PHOTO_FORMATS, ROSTER, ROSTER_FORMATS, download, file_for,
     latest_file_record, open_record, portal_marker, read_file, record_file,
 )
-from app.teacher_documents import DocumentDate
+from app.teacher_documents import DocumentDate, pdf_content
 
 WORK_KINDS = (LESSON, DEVELOPMENT)
 PHOTO_LIMIT = 4 * 1024 * 1024
@@ -115,15 +116,7 @@ def mount_work_review(router, Db, Specialist, Admin):
                 page: Page = 1, limit: Limit = 10):
         return list_work(db, page, limit, owner.public_id, kind=kind)
 
-    @router.post("/specialist/submissions/lessons", status_code=201)
-    async def submit_lesson(request: Request, db: Db, owner: Specialist):
-        check_csrf(request, session_only=True)
-        try:
-            async with request.form(max_files=1, max_fields=2) as form:
-                cover = LessonCover.model_validate({"date": form.get("date"), "courseGroup": form.get("courseGroup")})
-                name, mime, content = await read_file(form.get("file"), PDF_WORD)
-        except ValueError as error:
-            raise PortalError(422, "VALIDATION_FAILED") from error
+    def submit_lesson_file(db, owner, cover, name, mime, content, title=None):
         statement = cover.model_dump_json()
         fingerprint = hashlib.sha256(statement.encode() + b"\0" + content).hexdigest()[:40]
         action = f"submitted:{fingerprint}"
@@ -133,10 +126,39 @@ def mount_work_review(router, Db, Specialist, Admin):
         ).order_by(Application.id.desc()).limit(1).with_for_update())
         if previous is not None and previous.status != "rejected":
             return {"id": previous.id}
-        item = open_record(db, owner.id, LESSON, name, statement, action=action)
+        item = open_record(db, owner.id, LESSON, title or name, statement, action=action)
         record_file(db, item, name, mime, content)
         db.commit()
         return {"id": item.id}
+
+    @router.post("/specialist/submissions/lessons", status_code=201)
+    async def submit_lesson(request: Request, db: Db, owner: Specialist):
+        check_csrf(request, session_only=True)
+        try:
+            async with request.form(max_files=1, max_fields=2) as form:
+                cover = LessonCover.model_validate({"date": form.get("date"), "courseGroup": form.get("courseGroup")})
+                name, mime, content = await read_file(form.get("file"), PDF_WORD)
+        except ValueError as error:
+            raise PortalError(422, "VALIDATION_FAILED") from error
+        return submit_lesson_file(db, owner, cover, name, mime, content)
+
+    @router.post("/specialist/submissions/lessons/{identifier}", status_code=201)
+    def submit_saved_lesson(identifier: UUID, request: Request, db: Db, owner: Specialist):
+        check_csrf(request, session_only=True)
+        row = db.scalar(select(TeacherPdf).where(
+            TeacherPdf.id == str(identifier), TeacherPdf.owner_id == owner.id,
+            TeacherPdf.kind == "lesson", TeacherPdf.deleted_at.is_(None),
+        ))
+        if row is None:
+            raise PortalError(404, "NOT_FOUND")
+        fields = row.snapshot["fields"]
+        course_group = fields.get("courseGroup") or ", ".join(filter(None, (fields.get("course"), fields.get("group"))))
+        try:
+            cover = LessonCover.model_validate({"date": fields.get("date"), "courseGroup": course_group})
+        except ValueError as error:
+            raise PortalError(422, "VALIDATION_FAILED") from error
+        name = re.sub(r"[\\/\x00-\x1f]", "-", row.title).strip()[:150] + ".pdf"
+        return submit_lesson_file(db, owner, cover, name, "application/pdf", pdf_content(row, request), title=row.title)
 
     @router.post("/specialist/development/{identifier}/submit", status_code=201)
     def submit_development(identifier: UUID, request: Request, db: Db, owner: Specialist):
