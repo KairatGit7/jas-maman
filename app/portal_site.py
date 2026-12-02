@@ -16,8 +16,9 @@ logger = logging.getLogger(__name__)
 
 def is_portal_api(path: str) -> bool:
     return path.startswith(("/api/auth/", "/api/admin/users/", "/api/admin/statistics/", "/api/admin/requests/",
-                            "/api/specialist/")) or path in {
+                            "/api/specialist/", "/api/admin/submissions/", "/api/admin/staff-file/")) or path in {
         "/api/admin/users", "/api/admin/statistics", "/api/admin/requests", "/api/service-requests",
+        "/api/admin/submissions", "/api/admin/staff-file", "/api/admin/work-rating",
     }
 
 
@@ -33,10 +34,10 @@ class PortalBodyLimit:
 
     paths = re.compile(
         r"/api/(?:specialist/(?:assistant/replies|requests|lesson-pdfs|lesson-start-pdfs|plans(?:/[^/]+)?)"
-        r"|admin/requests/[^/]+/reply)/?"
+        r"|admin/(?:requests/[^/]+/reply|submissions/[^/]+/decision))/?"
     )
 
-    uploads = re.compile(r"/api/specialist/development(?:/[^/]+)?/?")
+    uploads = re.compile(r"/api/(?:specialist/(?:development(?:/[^/]+)?|submissions/lessons|profile/photo)|admin/staff-file)/?")
 
     def __init__(self, app):
         self.app = app

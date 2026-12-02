@@ -7,8 +7,9 @@ from fastapi import Depends, Request
 from sqlalchemy import func, select
 
 from app.development import attachment_download, metadata as development_metadata
-from app.models import Application, DevelopmentEntry, TeacherLessonDraft, TeacherPdf, User
+from app.models import Application, AuditLog, DevelopmentEntry, TeacherLessonDraft, TeacherPdf, User
 from app.portal_api import Limit, Page, PortalError, get_portal_user, page_data, timestamp
+from app.portal_files import portal_marker
 from app.teacher_documents import draft_metadata, pdf_download, pdf_metadata
 
 WorkKind = Literal["plans", "pdfs", "development", "applications"]
@@ -40,7 +41,7 @@ def mount_admin_work(router, Db, Admin):
             filters = [DevelopmentEntry.owner_id == owner.id, DevelopmentEntry.deleted.is_(False)]
         else:
             model, order, payload = Application, Application.created_at, application_metadata
-            filters = [Application.user_id == owner.id]
+            filters = [Application.user_id == owner.id, ~select(AuditLog.id).where(portal_marker()).exists()]
         total = db.scalar(select(func.count()).select_from(model).where(*filters))
         query = select(model).where(*filters).order_by(order.desc(), model.id.desc())
         rows = db.scalars(query.offset((page - 1) * limit).limit(limit))

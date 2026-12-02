@@ -96,8 +96,9 @@ export const workspaceService = {
     try { return await api<WorkspaceProfile>({ path: `${prefix}/profile`, method: 'PATCH', legacyCabinet: true, body: input }) }
     catch (error) {
       if (!missingRoute(error)) throw error
-      return fromLegacy(await api<LegacyProfile>({ path: '/api/me', method: 'PUT', legacyCabinet: true,
-        body: { full_name: input.fullName, phone: input.phone || null, city: input.city || null, language } }), user)
+      await api<LegacyProfile>({ path: '/api/me', method: 'PUT', legacyCabinet: true,
+        body: { full_name: input.fullName, phone: input.phone || null, city: input.city || null, language } })
+      return workspaceService.profile(user)
     }
   },
   photo: (signal?: AbortSignal) => feature<Blob>({ path: `${prefix}/profile/photo`, response: 'blob', signal }),

@@ -1,37 +1,29 @@
 import { ArrowDownToLine, FileText, FolderOpen, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { trackActivity, workspaceService } from '../../services/workspace'
+import { reviewService } from '../../services/reviews'
 import { developmentKinds, type DevelopmentInput, type DevelopmentKind, type DevelopmentRecord } from '../../types/workspace'
-import { ActivityMotivation } from './Activity'
+import { MyRating } from '../reviews/Rating'
+import { SubmissionHistory } from '../reviews/Submissions'
 import { downloadBlob, fileTypes, validAttachment } from './files'
 import { ActionFeedback, PageHeading, ResourceFeedback, SectionTabs, useWorkspaceAction } from './shared'
-
-async function loadDevelopmentActivity(signal: AbortSignal) {
-  await trackActivity('visit', 'development')
-  return workspaceService.activity(signal)
-}
 
 export function DevelopmentPage() {
   const { t, date } = useText()
   const [kind, setKind] = useState<DevelopmentKind>('courses')
   const [editor, setEditor] = useState<DevelopmentRecord | 'new'>()
   const list = useResource(workspaceService.development)
-  const activity = useResource(loadDevelopmentActivity)
   const action = useWorkspaceAction()
+  const [submissionVersion, setSubmissionVersion] = useState(0)
+  useEffect(() => { void trackActivity('visit', 'development') }, [])
   const records = list.data?.filter(item => item.kind === kind) ?? []
   return <div className="workspace-stack">
     <PageHeading title="development" detail="devIntro" action={<button type="button" className="button primary"
       disabled={!list.data} onClick={() => { action.clear(); setEditor('new') }}><Plus />{t('addRecord')}</button>} />
-    <section className="panel workspace-panel development-rating" aria-labelledby="development-rating-title">
-      <div className="workspace-section-heading">
-        <h2 id="development-rating-title">{t('developmentRating')}</h2><span>{t('activityWindow')}</span>
-      </div>
-      <ResourceFeedback resource={activity} />
-      {activity.data && <ActivityMotivation score={activity.data.score} showScore />}
-    </section>
+    <MyRating />
     <section className="panel workspace-panel">
       <SectionTabs label="development" items={developmentKinds.map(value => ({ value, label: value }))} active={kind} onChange={setKind} />
       <ActionFeedback action={action} />
@@ -43,15 +35,21 @@ export function DevelopmentPage() {
             {item.description && <p>{item.description}</p>}
             <div className="row-meta">{item.date && <time dateTime={item.date}>{date(item.date)}</time>}
               {item.attachment && <span>{item.attachment.name}</span>}</div></div>
-          <button type="button" className="button secondary" onClick={() => { action.clear(); setEditor(item) }}>{t('edit')}</button>
+          <div className="action-row">
+            <button type="button" className="button secondary" onClick={() => { action.clear(); setEditor(item) }}>{t('edit')}</button>
+            <button type="button" className="button primary" disabled={action.busy}
+              onClick={() => void action.act(() => reviewService.submitDevelopment(item.id), 'workSent').then(sent => {
+                if (sent) setSubmissionVersion(value => value + 1)
+              })}>{t('sendForReview')}</button>
+          </div>
         </li>)}
       </ul> : <p className="empty">{t('devEmpty')}</p>)}
     </section>
+    <SubmissionHistory key={submissionVersion} kind="development" />
     {editor && <RecordEditor initial={editor === 'new' ? undefined : editor} kind={kind} close={() => setEditor(undefined)}
       saved={message => {
         setEditor(undefined)
         list.refresh()
-        if (message === 'recordSaved') activity.refresh()
         void action.act(async () => undefined, message)
       }} />}
   </div>

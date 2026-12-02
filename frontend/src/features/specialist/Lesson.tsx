@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
+import { reviewService } from '../../services/reviews'
 import { workspaceService } from '../../services/workspace'
 import type { LessonDraft, LessonFields, LessonPlan, Stage } from '../../types/workspace'
 import { useSession } from '../auth/session'
+import { SubmissionHistory } from '../reviews/Submissions'
 import { officialLink, regulatoryDocuments } from './catalog'
 import { formatLessonDate, LessonDateField, parseLessonDate } from './LessonDateField'
 import { LessonTemplates } from './LessonTemplates'
@@ -32,6 +34,8 @@ export function LessonPage() {
   const [dirty, setDirty] = useState(false)
   const loaded = useRef<string | null>(null)
   const action = useWorkspaceAction()
+  const upload = useWorkspaceAction()
+  const [submissionVersion, setSubmissionVersion] = useState(0)
   const source = officialLink(regulatoryDocuments[0].source[lang])
 
   useEffect(() => {
@@ -111,6 +115,14 @@ export function LessonPage() {
           <section className="panel workspace-panel workspace-form">
             <div className="workspace-section-heading"><h2>{t('planBase')}</h2>
               {source && <a href={source} className="text-link" rel="noreferrer" target="_blank">{t('officialTemplate')}</a>}</div>
+            <div className="form-grid">
+              <LessonDateField value={draft.fields.date} onChange={value => change('date', value)} />
+              <label>{t('lessonCourseGroup')}<input maxLength={322} required
+                value={draft.fields.courseGroup} onChange={event => change('courseGroup', event.target.value)} /></label>
+            </div>
+          </section>
+          <section className="panel workspace-panel workspace-form">
+            <h2>{t('lessonContent')}</h2>
             <ResourceFeedback resource={plans} />
             {!!plans.data?.length && <label>{t('openLessonDraft')}<select value={planParameter ?? ''}
               onChange={event => {
@@ -121,12 +133,9 @@ export function LessonPage() {
               {plans.data.map(plan => <option key={plan.id} value={plan.id}>{plan.fields.topic}</option>)}
             </select></label>}
             <div className="form-grid">
-              <LessonDateField value={draft.fields.date} onChange={value => change('date', value)} />
               <label>{t('teacherName')}<input maxLength={160} placeholder={user?.fullName ?? ''}
                 value={draft.fields.teacherName} onChange={event => change('teacherName', event.target.value)} /></label>
-              <label className="wide-field">{t('lessonCourseGroup')}<input maxLength={322} required
-                value={draft.fields.courseGroup} onChange={event => change('courseGroup', event.target.value)} /></label>
-              <label className="wide-field">{t('lessonAttendance')}<input maxLength={160} value={draft.fields.attendance}
+              <label>{t('lessonAttendance')}<input maxLength={160} value={draft.fields.attendance}
                 onChange={event => change('attendance', event.target.value)} /></label>
               {identityFields.map(([key, label]) => <label className="wide-field" key={key}>
                 {t(label)}<input maxLength={160} required
@@ -166,6 +175,24 @@ export function LessonPage() {
         </fieldset>
       </form>
       <div className="workspace-stack">
+        <form className="panel workspace-panel workspace-form" onSubmit={event => {
+          event.preventDefault()
+          const form = event.currentTarget
+          const file = new FormData(form).get('file')
+          const date = parseLessonDate(draft.fields.date)
+          const courseGroup = draft.fields.courseGroup.trim()
+          if (!date || !courseGroup) { upload.setProblem('lessonCoverRequired'); return }
+          if (!(file instanceof File) || !file.size) { upload.setProblem('required'); return }
+          void upload.act(() => reviewService.submitLesson(date, courseGroup, file), 'workSent').then(sent => {
+            if (sent) { form.reset(); setSubmissionVersion(value => value + 1) }
+          })
+        }}>
+          <h2>{t('uploadLesson')}</h2>
+          <label>{t('uploadLessonFile')}<input name="file" type="file" accept=".pdf,.docx" required /></label>
+          <button type="submit" className="button primary fit" disabled={upload.busy}>{t('sendForReview')}</button>
+          <ActionFeedback action={upload} />
+        </form>
+        <SubmissionHistory key={submissionVersion} kind="lesson" />
         <TeacherPdfList files={files} />
         <LessonTemplates />
       </div>

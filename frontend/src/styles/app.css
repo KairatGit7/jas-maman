@@ -227,6 +227,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .work-values { display: grid; gap: 8px; margin-block: 10px; }
 .work-values dt { color: var(--muted); font-size: 13px; }
 .work-text { white-space: pre-wrap; }
+.review-comment { display: grid; gap: 6px; }
 .work-file { margin-top: 8px; }
 .work-file .button { max-width: 100%; white-space: normal; text-align: start; }
 .history-list li { display: flex; align-items: center; gap: 8px; justify-content: space-between; border-bottom: 1px solid var(--line); min-height: 56px; }

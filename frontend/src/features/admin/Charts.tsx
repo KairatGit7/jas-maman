@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react'
-import { Activity, BarChart3, ClipboardList, FilePlus2, UsersRound, UserRoundPlus } from 'lucide-react'
+import { Activity, ClipboardList, FilePlus2, UsersRound, UserRoundPlus } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Loading, Retry } from '../../components/Feedback'
 import { useResource } from '../../hooks/useResource'
-import { errorMessage, useText, type Message } from '../../i18n/preferences'
+import { errorMessage, useText } from '../../i18n/preferences'
 import { adminService } from '../../services/admin'
-import type { Period, Statistics, TopUser } from '../../types/api'
+import { reviewService } from '../../services/reviews'
+import type { Period, Statistics } from '../../types/api'
+import { Rating } from '../reviews/Rating'
 
 const periods: Period[] = ['day', 'week', 'month']
 const metrics = [
@@ -19,7 +21,7 @@ export function Overview({ statistics = false }: { statistics?: boolean }) {
   const { t, number } = useText()
   const [period, setPeriod] = useState<Period>('week')
   const fetchOverview = useCallback((signal: AbortSignal) =>
-    Promise.all([adminService.statistics(period, signal), adminService.top(period, signal)]), [period])
+    Promise.all([adminService.statistics(period, signal), reviewService.rating(period, signal)]), [period])
   const result = useResource(fetchOverview)
   return <section id="statistics" tabIndex={-1} className="overview">
     <div className="overview-head">
@@ -39,24 +41,18 @@ export function Overview({ statistics = false }: { statistics?: boolean }) {
           <div className="metric-note">{t(context)}</div>
         </div>)}
       </dl>}
+      <Rating rows={result.data[1]} />
       <Trend points={result.data[0].points} />
-      <Ranking rows={result.data[1]} />
     </>}
   </section>
 }
-
-function ChartHeading({ heading, subheading, kind }: { heading: Message; subheading: Message; kind: 'trend' | 'rank' }) {
-  const { t } = useText()
-  return <div className="chart-title">
-    <span className="chart-icon">{kind === 'trend' ? <Activity /> : <BarChart3 />}</span>
-    <div><h2>{t(heading)}</h2><p>{t(subheading)}</p></div>
-  </div>
-}
-
 function Trend({ points }: { points: Statistics['points'] }) {
   const { t, date, number } = useText()
   return <section className="panel chart-panel" aria-label={t('requestTrend')}>
-    <ChartHeading heading="requestTrend" subheading="dailyCount" kind="trend" />
+    <div className="chart-title">
+      <span className="chart-icon"><Activity aria-hidden="true" /></span>
+      <div><h2>{t('requestTrend')}</h2><p>{t('dailyCount')}</p></div>
+    </div>
     {!points.length ? <p className="empty">{t('noActivity')}</p> : <>
       <div className="chart-plot">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 420, height: 240 }}>
@@ -81,21 +77,5 @@ function Trend({ points }: { points: Statistics['points'] }) {
       <ul className="sr-only" aria-label={t('dailyCount')}>{points.map(point =>
         <li key={point.date}>{date(point.date)} — {t('requestCount', { count: number(point.count) })}</li>)}</ul>
     </>}
-  </section>
-}
-
-function Ranking({ rows }: { rows: TopUser[] }) {
-  const { t, number } = useText()
-  const top = rows.slice(0, 3)
-  const max = Math.max(...top.map(row => row.requestCount), 1)
-  return <section className="panel chart-panel" aria-label={t('rating')}>
-    <ChartHeading heading="rating" subheading="ratingHelp" kind="rank" />
-    {top.length === 0 ? <p className="empty">{t('noActivity')}</p> :
-      <ol className="rating-list">{top.map((row, index) => <li key={row.id}>
-        <span className="rank">{String(index + 1).padStart(2, '0')}</span>
-        <span className="rating-name">{row.displayName}</span>
-        <span className="bar-track" aria-hidden="true"><span className="bar-fill" style={{ width: `${100 * row.requestCount / max}%` }} /></span>
-        <span className="rating-count" aria-label={t('requestCount', { count: number(row.requestCount) })}>{number(row.requestCount)}</span>
-      </li>)}</ol>}
   </section>
 }

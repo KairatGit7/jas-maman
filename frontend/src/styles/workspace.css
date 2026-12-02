@@ -15,7 +15,15 @@
 .workspace-panel > :is(.workspace-tools, .workspace-tabs, .notice, .stack-sm) { margin-bottom: 12px; }
 .workspace-welcome { display: flex; gap: 20px; justify-content: space-between; align-items: end; flex-wrap: wrap; min-height: 160px;
   padding: 32px; background: #192b46; color: #fff; border: 1px solid #243d61; border-radius: 18px; }
+.workspace-welcome { position: relative; }
+.welcome-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.welcome-photo { flex: none; border-radius: 12px; }
+.welcome-photo .profile-photo { border-radius: inherit; font-size: 26px; font-weight: 700; }
 .workspace-welcome p:last-child { color: #d2def0; margin-top: 8px; }
+@media (min-width: 1720px) {
+  .welcome-photo { position: absolute; right: calc(100% + 18px); top: 0; }
+  .welcome-photo .profile-photo { width: clamp(116px, calc((100vw - 1480px) / 2), 192px); height: auto; aspect-ratio: 1; font-size: 54px; }
+}
 .workspace-welcome .button { border-radius: 10px; }
 .workspace-welcome .button.primary { background: #dceaff; border-color: #dceaff; color: #1e3a60; }
 .workspace-welcome .button.primary:hover { background: #fff; }

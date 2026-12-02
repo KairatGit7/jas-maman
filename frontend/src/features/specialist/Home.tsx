@@ -6,10 +6,11 @@ import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { workspaceService } from '../../services/workspace'
 import { useSession } from '../auth/session'
+import { MyRating } from '../reviews/Rating'
 import { mergeDocuments } from './catalog'
 import { SavedList } from './Library'
 import { workspaceUrl } from './navigation'
-import { RequestRows } from './Personal'
+import { ProfilePhoto, RequestRows } from './Personal'
 import { ResourceFeedback } from './shared'
 
 const links = [
@@ -31,12 +32,18 @@ export function WorkspaceHome() {
   const saved = useResource(workspaceService.saved)
   const plans = useResource(workspaceService.plans)
   const requests = useResource(recentRequests)
-  const name = (profile.data?.fullName || user?.fullName || t('specialist')).trim().split(/\s+/)[0]
+  const fullName = profile.data?.fullName || user?.fullName || t('specialist')
+  const name = fullName.trim().split(/\s+/)[0]
   const docs = mergeDocuments(catalog.data).sort((a, b) => b.adoptedAt.localeCompare(a.adoptedAt))
 
   return <div className="workspace-stack">
     <header className="workspace-welcome">
-      <div><h1>{t('greeting', { name })}</h1><p>{t('greetingHelp')}</p></div>
+      <div className="welcome-identity">
+        <Link className="welcome-photo" to={workspaceUrl('personal') + '#profile-photo-form'} aria-label={t('updatePhoto')}>
+          <ProfilePhoto hasPhoto={profile.data?.hasPhoto ?? false} profileName={fullName} />
+        </Link>
+        <div><h1>{t('greeting', { name })}</h1><p>{t('greetingHelp')}</p></div>
+      </div>
       <div className="action-row">
         <Link className="button primary" to={workspaceUrl('lesson')}><Plus />{t('newPlan')}</Link>
       </div>
@@ -52,6 +59,7 @@ export function WorkspaceHome() {
           <span>{t(item.detail)}</span>
         </Link>)}<TalapLink /></div>
     </section>
+    <MyRating />
     <div className="workspace-columns home-columns">
       <div className="workspace-stack">
         <section className="panel workspace-panel">

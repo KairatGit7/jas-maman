@@ -1,6 +1,6 @@
-import { FileText, UserRound } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { RequestReply } from '../../components/RequestReply'
@@ -16,7 +16,7 @@ import { SavedList } from './Library'
 import { workspaceUrl } from './navigation'
 import { ActionFeedback, PageHeading, ResourceFeedback, useWorkspaceAction } from './shared'
 
-function ProfilePhoto({ hasPhoto, profileName, version }: { hasPhoto: boolean; profileName: string; version: number }) {
+export function ProfilePhoto({ hasPhoto, profileName, version = 0 }: { hasPhoto: boolean; profileName: string; version?: number }) {
   const { t } = useText()
   const [url, setUrl] = useState<string>()
   useEffect(() => {
@@ -30,7 +30,10 @@ function ProfilePhoto({ hasPhoto, profileName, version }: { hasPhoto: boolean; p
     }).catch(() => { if (!controller.signal.aborted) setUrl(undefined) })
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [hasPhoto, version])
-  return <span className="profile-photo">{url ? <img src={url} alt={t('photo') + ' · ' + profileName} /> : <UserRound aria-hidden="true" />}</span>
+  const parts = profileName.trim().split(/\s+/)
+  const initials = [parts[0]?.[0], parts.length > 1 ? parts.at(-1)?.[0] : ''].join('').toLocaleUpperCase()
+  return <span className="profile-photo">{hasPhoto && url ? <img src={url} alt={t('photo') + ' · ' + profileName}
+    onError={() => setUrl(undefined)} /> : <span aria-hidden="true">{initials}</span>}</span>
 }
 
 function ProfileForm({ initial, user }: { initial: WorkspaceProfile; user: SessionUser }) {
@@ -61,7 +64,7 @@ function ProfileForm({ initial, user }: { initial: WorkspaceProfile; user: Sessi
       </div>
       <button className="button primary fit" type="submit" disabled={action.busy}>{t('save')}</button>
     </form>
-    <form className="workspace-form photo-form" onSubmit={event => {
+    <form className="workspace-form photo-form" id="profile-photo-form" onSubmit={event => {
       event.preventDefault()
       const form = event.currentTarget
       const file = new FormData(form).get('photo')
@@ -99,6 +102,13 @@ export function PersonalPage() {
   const getProfile = useCallback((signal: AbortSignal) => workspaceService.profile(user!, signal), [user?.id, user?.username])
   const getHistory = useCallback((signal: AbortSignal) => workspaceService.history(requestPage, signal), [requestPage])
   const profile = useResource(getProfile)
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === '#profile-photo-form' && profile.data) {
+      const frame = requestAnimationFrame(() => document.getElementById('profile-photo-form')?.scrollIntoView({ block: 'center' }))
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [hash, profile.data])
   const saved = useResource(workspaceService.saved)
   const catalog = useResource(workspaceService.documents)
   const plans = useResource(workspaceService.plans)

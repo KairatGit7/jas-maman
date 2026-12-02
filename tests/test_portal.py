@@ -1,4 +1,5 @@
 import os
+from base64 import b64decode
 import re
 import secrets
 import socket
@@ -150,6 +151,50 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert specialist.request.get(download_url).status == 403
             assert admin.request.get(work_url + "?kind=development").json()["total"] == 1
             assert admin.request.get(download_url).body() == uploaded
+            reviews_url = origin + "/api/admin/submissions"
+            headers = {"Origin": origin, "X-CSRF-Token": csrf}
+            lesson = specialist.request.post(origin + "/api/specialist/submissions/lessons", headers=specialist_headers,
+                                             multipart={
+                                                 "date": "2026-12-02", "courseGroup": "1-курс, RET-61b",
+                                                 "file": {"name": "lesson.pdf", "mimeType": "application/pdf", "buffer": uploaded},
+                                             })
+            assert lesson.status == 201, lesson.text()
+            lesson_path = f'{reviews_url}/{lesson.json()["id"]}'
+            development_review = specialist.request.post(
+                origin + f'/api/specialist/development/{development.json()["id"]}/submit', headers=specialist_headers)
+            assert development_review.status == 201, development_review.text()
+            dev_path = f'{reviews_url}/{development_review.json()["id"]}'
+            assert specialist.request.get(reviews_url).status == 403
+            assert admin.request.get(lesson_path + "/download").body() == uploaded
+            assert admin.request.get(dev_path + "/download").body() == uploaded
+            assert admin.request.post(lesson_path + "/decision", headers=headers,
+                                      data={"decision": "rejected"}).status == 422
+            rejection = {"decision": "rejected", "comment": "Тапсырмаға бағалау өлшемін қосыңыз."}
+            assert admin.request.post(lesson_path + "/decision", headers=headers, data=rejection).status == 204
+            approval = {"decision": "approved", "comment": "Қабылданды."}
+            assert admin.request.post(dev_path + "/decision", headers=headers, data=approval).status == 204
+            assert admin.request.post(dev_path + "/decision", headers=headers, data=approval).status == 204
+            work = specialist.request.get(origin + "/api/specialist/submissions?kind=lesson").json()["items"][0]
+            assert work["status"] == "rejected" and work["comment"] == rejection["comment"]
+            score = specialist.request.get(origin + "/api/specialist/work-rating").json()
+            assert score == {"lesson": 0, "development": 1, "rank": 1}
+            assert specialist.request.get(origin + f'/api/applications/{lesson.json()["id"]}/documents').status == 404
+            roster = origin + "/api/admin/staff-file"
+            csv_file = b"name,group\r\nTeacher,1\r\n"
+            result = admin.request.put(roster, headers=headers,
+                                       multipart={"file": {"name": "staff.csv", "mimeType": "text/csv", "buffer": csv_file}})
+            assert result.status == 200 and admin.request.get(roster + "/download").body() == csv_file
+            assert email in admin.request.get(roster + "/export").body().decode("utf-8-sig")
+            assert specialist.request.get(roster + "/download").status == 403
+            photo = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGQ0AAAAASUVORK5CYII=")
+            photo_url = origin + "/api/specialist/profile/photo"
+            response = specialist.request.put(photo_url, headers=specialist_headers, multipart={
+                "file": {"name": "portrait.png", "mimeType": "image/png", "buffer": photo},
+            })
+            assert response.status == 200 and response.json()["hasPhoto"]
+            specialist.reload()
+            expect(specialist.locator(".welcome-photo img")).to_be_visible()
+            assert specialist.locator(".welcome-photo img").evaluate("(image) => image.naturalWidth") == 1
             pdf = specialist.request.post(origin + "/api/specialist/lesson-start-pdfs", headers=specialist_headers,
                                           data={"fields": {"topic": topic, "date": "2026-12-02", "group": "Т-1"}, "language": "kk"})
             assert pdf.status == 201, pdf.text()

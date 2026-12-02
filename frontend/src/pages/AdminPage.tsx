@@ -1,4 +1,4 @@
-import { Activity, ClipboardList, Settings2, UsersRound } from 'lucide-react'
+import { Activity, ClipboardCheck, ClipboardList, Settings2, UsersRound } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from 'react-router'
 import { isDemo } from '../api/client'
@@ -9,11 +9,14 @@ import { Overview } from '../features/admin/Charts'
 import { Avatar, Directory } from '../features/admin/Directory'
 import { RequestList } from '../features/admin/UserDetail'
 import { useSession } from '../features/auth/session'
+import { StaffFile } from '../features/reviews/StaffFile'
+import { AdminReviews } from '../features/reviews/Submissions'
 import { useText } from '../i18n/preferences'
 import { adminService } from '../services/admin'
 
 const navigation = [
   { key: 'users', to: '/admin/users', tone: 'blue', icon: UsersRound },
+  { key: 'workReviews', to: '/admin/reviews', tone: 'cyan', icon: ClipboardCheck },
   { key: 'requests', to: '/admin/requests', tone: 'green', icon: ClipboardList },
   { key: 'statistics', to: '/admin/statistics', tone: 'violet', icon: Activity },
   { key: 'settings', to: '/admin/settings', tone: 'amber', icon: Settings2 },
@@ -23,7 +26,7 @@ export function AdminPage() {
   const { t } = useText()
   const { user } = useSession()
   const usersPage = useMatch('/admin/users')
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -55,8 +58,10 @@ export function AdminPage() {
           </>} />
           <Route path="users" element={<section className="overview">
             <div className="overview-head"><h1>{t('users')}</h1></div>
+            <StaffFile />
             <Directory fullPage />
           </section>} />
+          <Route path="reviews" element={<AdminReviews key={search} />} />
           <Route path="requests" element={<section className="overview">
             <div className="overview-head"><h1>{t('requests')}</h1></div>
             <div className="panel chart-panel"><RequestList load={adminService.requests} /></div>

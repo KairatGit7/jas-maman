@@ -516,7 +516,9 @@ def make_portal_router(get_db):
 
     from app.teacher_documents import register_teacher_documents
     from app.admin_work import mount_admin_work
+    from app.work_review import mount_work_review
 
     register_teacher_documents(router, get_db, signed_in)
     mount_admin_work(router, Db, Admin)
+    mount_work_review(router, Db, Specialist, Admin)
     return router

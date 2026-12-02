@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { ShieldBan, ShieldCheck } from 'lucide-react'
+import { Link } from 'react-router'
 import { Dialog } from '../../components/Dialog'
 import { Loading, Notice, Retry } from '../../components/Feedback'
 import { RequestReply } from '../../components/RequestReply'
@@ -125,6 +126,8 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
         </button>}
       </div>}
       <UserWork id={id} />
+      {user.role === 'specialist' && <Link className="button secondary fit" to={`/admin/reviews?owner=${encodeURIComponent(id)}`}
+        onClick={close}>{t('workReviews')}</Link>}
       <section><h3 className="history-title">{t('history')}</h3><RequestList load={history} /></section>
     </>}
   </Dialog>

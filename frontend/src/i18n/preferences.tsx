@@ -51,7 +51,11 @@ export function errorMessage(error: unknown, context?: 'login'): Message {
   if (error.status === 401) return context === 'login' ? 'invalidLogin' : 'sessionExpired'
   if (error.status === 403) return error.code === 'ACCOUNT_BLOCKED' ? 'blockedError' : 'forbidden'
   if (error.status === 404) return 'missing'
-  if (error.status === 409) return error.code === 'REQUEST_ALREADY_CLOSED' ? 'requestAlreadyClosed' : 'conflict'
+  if (error.status === 409) {
+    if (error.code === 'REQUEST_ALREADY_CLOSED') return 'requestAlreadyClosed'
+    if (error.code === 'WORK_ALREADY_REVIEWED') return 'workAlreadyReviewed'
+    return 'conflict'
+  }
   if (error.status === 413) return 'payloadTooLarge'
   if (error.status === 422) return 'invalidData'
   if (error.status === 429) return 'rateLimit'

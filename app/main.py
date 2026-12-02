@@ -25,6 +25,7 @@ from app.models import (
     PasswordResetToken, User, UserProfile,
 )
 from app.storage import MAX_SIZE, save_upload
+from app.portal_files import is_portal_record, portal_marker
 
 STATIC = Path(__file__).with_name("static").resolve()
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def audit(db: Session, actor: int, action: str, kind: str, identifier: int) -> N
 
 def lock_application(db: Session, identifier: int) -> Application:
     item = db.get(Application, identifier, with_for_update=True)
-    if item is None:
+    if item is None or is_portal_record(db, item):
         raise HTTPException(404, "Өтінім табылмады")
     return item
 
@@ -143,7 +144,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
             "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )
         if portal_site and not request.url.path.startswith("/api/"):
-            response.headers["Content-Security-Policy"] += "; style-src-attr 'unsafe-inline'"
+            response.headers["Content-Security-Policy"] += "; style-src-attr 'unsafe-inline'; img-src 'self' blob:"
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -258,7 +259,8 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
 
     @app.get("/api/applications")
     def applications(db: Db, user: Member, before: int | None = None):
-        query = select(Application).where(Application.user_id == user.id)
+        query = select(Application).where(Application.user_id == user.id,
+                                          ~select(AuditLog.id).where(portal_marker()).exists())
         if before is not None:
             query = query.where(Application.id < before)
         return [application_data(item) for item in db.scalars(query.order_by(Application.id.desc()).limit(50))]
@@ -275,7 +277,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
     @app.get("/api/applications/{identifier}/documents")
     def documents(identifier: int, db: Db, user: Member):
         item = db.get(Application, identifier)
-        if item is None or (item.user_id != user.id and user.role != "admin"):
+        if item is None or (item.user_id != user.id and user.role != "admin") or is_portal_record(db, item):
             raise HTTPException(404, "Өтінім табылмады")
         rows = db.execute(select(Document, DocumentReview).outerjoin(DocumentReview).where(
             Document.application_id == identifier
@@ -309,7 +311,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
     @app.get("/api/documents/{identifier}/download")
     def download(identifier: int, db: Db, user: Member):
         doc = db.get(Document, identifier)
-        if doc is None or (doc.user_id != user.id and user.role != "admin"):
+        if doc is None or (doc.user_id != user.id and user.role != "admin") or is_portal_record(db, doc.application):
             raise HTTPException(404, "Құжат табылмады")
         if doc.content is not None:
             return Response(doc.content, media_type=doc.content_type, headers={
@@ -341,7 +343,7 @@ def create_app(settings: Settings | None = None, portal_site: Path | None = None
     def queue(db: Db, _admin: Admin, before: int | None = None, pending: bool = False):
         query = select(Application, UserProfile.full_name).join(
             UserProfile, UserProfile.user_id == Application.user_id
-        )
+        ).where(~select(AuditLog.id).where(portal_marker()).exists())
         if before is not None:
             query = query.where(Application.id < before)
         if pending:
