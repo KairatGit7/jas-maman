@@ -286,6 +286,9 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             expect(first.get_by_role("button", name="PDF жасау")).to_have_count(0)
             expect(first.get_by_role("button", name="Қарауға жіберу")).to_have_count(0)
             expect(first.get_by_label("Сабақ жоспарының файлы", exact=False)).to_have_count(1)
+            upload = first.get_by_role("region", name="Сабақ жоспарын жүктеу")
+            assert upload.bounding_box()["y"] > course_group.bounding_box()["y"]
+            assert upload.bounding_box()["x"] == date_field.bounding_box()["x"]
             first.get_by_role("button", name="Патч-панель сабағының үлгісі").click()
             expect(course_group).to_have_value("1-курс, RET-61b")
             expect(date_field).to_have_value("17.11.2026")
@@ -325,6 +328,9 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
                 upload_form.get_by_role("button", name="Жүктеу", exact=True).click()
             assert submission.value.status == 201
             expect(first.get_by_text("uploaded-lesson.pdf", exact=True)).to_be_visible()
+            expect(first.get_by_label("Сабақ жоспарының файлы", exact=False)).to_have_value("")
+            expect(date_field).to_have_value("26.11.2026")
+            expect(course_group).to_have_value("2-курс, Т-21")
 
             expect(first.locator('nav a[href*="lesson-start"]')).to_have_count(0)
             first.goto(origin + "/dashboard?section=lesson-start")

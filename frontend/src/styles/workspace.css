@@ -180,6 +180,14 @@
   border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; }
 .process-diagram li::before { content: counter(step); color: var(--accent); font-weight: 650; }
 .lesson-fields { min-width: 0; }
+.lesson-upload-section { display: grid; gap: 14px; min-width: 0; border-top: 1px solid var(--line); padding-top: 18px; }
+.lesson-upload-heading { display: flex; align-items: center; gap: 10px; }
+.lesson-upload-heading h2 { font-size: 16px; }
+.lesson-upload-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 8px;
+  background: var(--accent-soft); color: var(--accent); }
+.lesson-upload-icon svg { width: 17px; height: 17px; }
+.lesson-upload-section input[type=file] { background: var(--subtle); }
+.lesson-upload-section input[type=file]::file-selector-button { background: var(--surface); padding: 4px 10px; }
 .saved-lesson-drafts summary { cursor: pointer; font-weight: 650; }
 .saved-lesson-drafts[open] summary { margin-bottom: 10px; }
 .lesson-date-field { display: grid; gap: 4px; min-width: 0; }

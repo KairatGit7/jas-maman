@@ -1,5 +1,5 @@
-import { FileText, Plus, Save } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { FileText, Plus, Save, Upload } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
@@ -77,6 +77,22 @@ export function LessonPage() {
     }
   }
 
+  async function uploadLesson(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fileInput = event.currentTarget.elements.namedItem('file')
+    const date = parseLessonDate(draft.fields.date)
+    const courseGroup = draft.fields.courseGroup.trim()
+    if (!date || !courseGroup) { upload.setProblem('lessonCoverRequired'); return }
+    if (!(fileInput instanceof HTMLInputElement)) return
+    const file = fileInput.files?.[0]
+    if (!file?.size) { upload.setProblem('required'); return }
+    const sent = await upload.act(() => reviewService.submitLesson(date, courseGroup, file), 'workSent')
+    if (sent) {
+      fileInput.value = ''
+      setSubmissionVersion(value => value + 1)
+    }
+  }
+
   return <div className="workspace-stack">
     <PageHeading title="lesson" action={<div className="action-row">
       <button className="button secondary" type="button" disabled={action.busy}
@@ -85,11 +101,8 @@ export function LessonPage() {
         onClick={() => choose()}><Plus />{t('newPlan')}</button>
     </div>} />
     <div className="workspace-columns lesson-columns">
-      <form className="workspace-form teacher-document-form" noValidate onSubmit={event => {
-        event.preventDefault()
-        void saveDraft()
-      }}>
-        <fieldset className="workspace-stack lesson-fields" disabled={action.busy}>
+      <form className="workspace-form teacher-document-form" noValidate onSubmit={event => void uploadLesson(event)}>
+        <fieldset className="workspace-stack lesson-fields" disabled={action.busy || upload.busy}>
           <section className="panel workspace-panel workspace-form">
             <div className="workspace-section-heading"><h2>{t('planBase')}</h2>
               {source && <a href={source} className="text-link" rel="noreferrer" target="_blank">{t('officialTemplate')}</a>}</div>
@@ -98,11 +111,22 @@ export function LessonPage() {
               <label>{t('lessonCourseGroup')}<input maxLength={322} required
                 value={draft.fields.courseGroup} onChange={event => change('courseGroup', event.target.value)} /></label>
             </div>
+            <section className="lesson-upload-section" aria-labelledby="lesson-upload-heading">
+              <div className="lesson-upload-heading">
+                <span className="lesson-upload-icon"><Upload aria-hidden="true" /></span>
+                <h2 id="lesson-upload-heading">{t('uploadLesson')}</h2>
+              </div>
+              <label>{t('uploadLessonFile')}<input name="file" type="file" accept=".pdf,.docx" required /></label>
+              <div className="action-row">
+                <button type="submit" className="button primary">{t('upload')}</button>
+                <button type="button" className="button secondary" onClick={() => void saveDraft()}>
+                  <Save />{t('saveDraft')}
+                </button>
+              </div>
+              <ActionFeedback action={upload} />
+              <ActionFeedback action={action} />
+            </section>
           </section>
-          <div className="action-row">
-            <button type="submit" className="button secondary"><Save />{t('saveDraft')}</button>
-          </div>
-          <ActionFeedback action={action} />
           <ResourceFeedback resource={plans} />
           {!!plans.data?.length && <details className="panel workspace-panel saved-lesson-drafts">
             <summary>{t('openLessonDraft')}</summary>
@@ -114,23 +138,6 @@ export function LessonPage() {
         </fieldset>
       </form>
       <div className="workspace-stack">
-        <form className="panel workspace-panel workspace-form" onSubmit={event => {
-          event.preventDefault()
-          const form = event.currentTarget
-          const file = new FormData(form).get('file')
-          const date = parseLessonDate(draft.fields.date)
-          const courseGroup = draft.fields.courseGroup.trim()
-          if (!date || !courseGroup) { upload.setProblem('lessonCoverRequired'); return }
-          if (!(file instanceof File) || !file.size) { upload.setProblem('required'); return }
-          void upload.act(() => reviewService.submitLesson(date, courseGroup, file), 'workSent').then(sent => {
-            if (sent) { form.reset(); setSubmissionVersion(value => value + 1) }
-          })
-        }}>
-          <h2>{t('uploadLesson')}</h2>
-          <label>{t('uploadLessonFile')}<input name="file" type="file" accept=".pdf,.docx" required /></label>
-          <button type="submit" className="button primary fit" disabled={upload.busy}>{t('upload')}</button>
-          <ActionFeedback action={upload} />
-        </form>
         <SubmissionHistory key={submissionVersion} kind="lesson" />
         <TeacherPdfList files={files} />
         <LessonTemplates />
