@@ -105,11 +105,11 @@ export function LessonPage() {
             <div className="workspace-section-heading"><h2>{t('planBase')}</h2>
               {source && <a href={source} className="text-link" rel="noreferrer" target="_blank">{t('officialTemplate')}</a>}</div>
             <div className="form-grid">
+              <label className="wide-field">{t('lessonTopic')}<input value={draft.fields.topic} maxLength={160}
+                onChange={event => change('topic', event.target.value)} /></label>
               <LessonDateField value={draft.fields.date} onChange={value => change('date', value)} />
               <label>{t('lessonCourseGroup')}<input maxLength={322} required
                 value={draft.fields.courseGroup} onChange={event => change('courseGroup', event.target.value)} /></label>
-              <label className="wide-field">{t('lessonTopic')}<input value={draft.fields.topic} maxLength={160}
-                onChange={event => change('topic', event.target.value)} /></label>
             </div>
             <section className="lesson-upload-section" aria-labelledby="lesson-upload-heading">
               <div className="lesson-upload-heading">
