@@ -285,6 +285,7 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             expect(first.get_by_role("table")).to_have_count(0)
             expect(first.get_by_role("button", name="PDF жасау")).to_have_count(0)
             expect(first.get_by_role("button", name="Қарауға жіберу")).to_have_count(0)
+            expect(first.locator(".teacher-document-form button[type=submit]")).to_have_count(1)
             expect(first.get_by_label("Сабақ жоспарының файлы", exact=False)).to_have_count(1)
             upload = first.get_by_role("region", name="Сабақ жоспарын жүктеу")
             assert upload.bounding_box()["y"] > course_group.bounding_box()["y"]
@@ -302,10 +303,10 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             expect(course_group).to_have_value("2-курс, Т-21")
             expect(date_field).to_have_attribute("placeholder", "КК.АА.ЖЖЖЖ")
             date_field.fill("30.02.2026")
-            first.get_by_role("button", name="Жобаны сақтау").click()
+            first.get_by_role("button", name="Сақтау", exact=True).click()
             expect(first.get_by_text("Дұрыс күнді КК.АА.ЖЖЖЖ пішімінде енгізіңіз.")).to_be_visible()
             date_field.fill("26.11.2026")
-            first.get_by_role("button", name="Жобаны сақтау").click()
+            first.get_by_role("button", name="Сақтау", exact=True).click()
             expect(first.get_by_text("Сабақ жоспары сақталды.")).to_be_visible()
             snapshot = next(row for row in first.request.get(origin + DRAFTS).json() if row["id"] == legacy_draft.json()["id"])
             assert snapshot["fields"]["date"] == "2026-11-26" and snapshot["stages"][0]["planned"] == "Құралдарды дайындау"
@@ -323,11 +324,14 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
                 "name": "uploaded-lesson.pdf", "mimeType": "application/pdf", "buffer": Path(download.value.path()).read_bytes(),
             })
             upload_form = first.locator("form").filter(has=first.get_by_role("heading", name="Сабақ жоспарын жүктеу"))
+            draft_count = len(first.request.get(origin + DRAFTS).json())
             with first.expect_response(lambda response: response.url.endswith("/api/specialist/submissions/lessons")
                                        and response.request.method == "POST") as submission:
-                upload_form.get_by_role("button", name="Жүктеу", exact=True).click()
+                upload_form.get_by_role("button", name="Сақтау", exact=True).click()
             assert submission.value.status == 201
+            expect(first.get_by_text("Сабақ жоспары сақталды және әкімшіге көрінеді.")).to_be_visible()
             expect(first.get_by_text("uploaded-lesson.pdf", exact=True)).to_be_visible()
+            assert len(first.request.get(origin + DRAFTS).json()) == draft_count
             expect(first.get_by_label("Сабақ жоспарының файлы", exact=False)).to_have_value("")
             expect(date_field).to_have_value("26.11.2026")
             expect(course_group).to_have_value("2-курс, Т-21")

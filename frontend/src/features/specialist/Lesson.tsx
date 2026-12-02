@@ -31,8 +31,8 @@ export function LessonPage() {
   const [draft, setDraft] = useState(newLesson)
   const [dirty, setDirty] = useState(false)
   const loaded = useRef<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const action = useWorkspaceAction()
-  const upload = useWorkspaceAction()
   const [submissionVersion, setSubmissionVersion] = useState(0)
   const source = officialLink(regulatoryDocuments[0].source[lang])
 
@@ -52,6 +52,7 @@ export function LessonPage() {
 
   function choose(plan?: LessonPlan, freshDraft = newLesson()) {
     if (dirty && !window.confirm(t('planLocalChanges'))) return
+    if (fileInput.current) fileInput.current.value = ''
     loaded.current = plan?.id ?? null
     setDraft(plan ? editableDraft(plan) : freshDraft)
     setParams(plan ? { section: 'lesson', plan: plan.id } : { section: 'lesson' }, { replace: true })
@@ -59,12 +60,25 @@ export function LessonPage() {
     action.clear()
   }
 
-  async function saveDraft() {
+  async function saveLesson(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const input = fileInput.current
+    const file = input?.files?.[0]
     const date = parseLessonDate(draft.fields.date)
     if (date === null) { action.setProblem('invalidLessonDate'); return }
     const courseGroup = draft.fields.courseGroup.trim()
     const existingTopic = draft.fields.topic.trim()
-    if (!existingTopic && (!date || !courseGroup)) { action.setProblem('lessonCoverRequired'); return }
+    if ((file || !existingTopic) && (!date || !courseGroup)) { action.setProblem('lessonCoverRequired'); return }
+    if (input && file) {
+      if (!file.size) { action.setProblem('required'); return }
+      const saved = await action.act(() => reviewService.submitLesson(date, courseGroup, file), 'lessonFileSaved')
+      if (saved) {
+        input.value = ''
+        setDirty(false)
+        setSubmissionVersion(value => value + 1)
+      }
+      return
+    }
     const topic = existingTopic || `${draft.fields.date} · ${[...courseGroup].slice(0, 147).join('')}`
     const snapshot = { ...draft, fields: { ...draft.fields, date, courseGroup, topic } }
     const result = await action.act(() => workspaceService.savePlan(snapshot, loaded.current ?? undefined), 'planSaved')
@@ -77,22 +91,6 @@ export function LessonPage() {
     }
   }
 
-  async function uploadLesson(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fileInput = event.currentTarget.elements.namedItem('file')
-    const date = parseLessonDate(draft.fields.date)
-    const courseGroup = draft.fields.courseGroup.trim()
-    if (!date || !courseGroup) { upload.setProblem('lessonCoverRequired'); return }
-    if (!(fileInput instanceof HTMLInputElement)) return
-    const file = fileInput.files?.[0]
-    if (!file?.size) { upload.setProblem('required'); return }
-    const sent = await upload.act(() => reviewService.submitLesson(date, courseGroup, file), 'workSent')
-    if (sent) {
-      fileInput.value = ''
-      setSubmissionVersion(value => value + 1)
-    }
-  }
-
   return <div className="workspace-stack">
     <PageHeading title="lesson" action={<div className="action-row">
       <button className="button secondary" type="button" disabled={action.busy}
@@ -101,8 +99,8 @@ export function LessonPage() {
         onClick={() => choose()}><Plus />{t('newPlan')}</button>
     </div>} />
     <div className="workspace-columns lesson-columns">
-      <form className="workspace-form teacher-document-form" noValidate onSubmit={event => void uploadLesson(event)}>
-        <fieldset className="workspace-stack lesson-fields" disabled={action.busy || upload.busy}>
+      <form className="workspace-form teacher-document-form" noValidate onSubmit={event => void saveLesson(event)}>
+        <fieldset className="workspace-stack lesson-fields" disabled={action.busy}>
           <section className="panel workspace-panel workspace-form">
             <div className="workspace-section-heading"><h2>{t('planBase')}</h2>
               {source && <a href={source} className="text-link" rel="noreferrer" target="_blank">{t('officialTemplate')}</a>}</div>
@@ -116,14 +114,8 @@ export function LessonPage() {
                 <span className="lesson-upload-icon"><Upload aria-hidden="true" /></span>
                 <h2 id="lesson-upload-heading">{t('uploadLesson')}</h2>
               </div>
-              <label>{t('uploadLessonFile')}<input name="file" type="file" accept=".pdf,.docx" required /></label>
-              <div className="action-row">
-                <button type="submit" className="button primary">{t('upload')}</button>
-                <button type="button" className="button secondary" onClick={() => void saveDraft()}>
-                  <Save />{t('saveDraft')}
-                </button>
-              </div>
-              <ActionFeedback action={upload} />
+              <label>{t('uploadLessonFile')}<input ref={fileInput} name="file" type="file" accept=".pdf,.docx" /></label>
+              <button type="submit" className="button primary fit"><Save />{t(action.busy ? 'saving' : 'save')}</button>
               <ActionFeedback action={action} />
             </section>
           </section>
