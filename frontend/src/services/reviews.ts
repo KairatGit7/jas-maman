@@ -24,9 +24,10 @@ const noItems = (page: number): Page<Submission> => ({ items: [], total: 0, page
 export const reviewService = {
   myWork: (kind: WorkKind, page: number, signal: AbortSignal) => isDemo ? Promise.resolve(noItems(page)) :
     api<Page<Submission>>({ path: '/api/specialist/submissions', query: { kind, page }, signal }),
-  submitLesson: (date: string, courseGroup: string, file: File) => {
+  submitLesson: (date: string, courseGroup: string, topic: string, file: File) => {
     const body = new FormData()
     body.set('date', date); body.set('courseGroup', courseGroup); body.set('file', file)
+    if (topic) body.set('topic', topic)
     return isDemo ? unavailable() : api<{ id: number }>({ path: '/api/specialist/submissions/lessons', method: 'POST', body })
   },
   submitDevelopment: (id: string) => isDemo ? unavailable() : api<{ id: number }>({

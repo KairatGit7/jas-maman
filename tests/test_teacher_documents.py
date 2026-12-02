@@ -280,7 +280,8 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             first.get_by_role("link", name="Жаңа жоспар", exact=True).click()
             date_field = first.get_by_label("Күні", exact=True)
             course_group = first.get_by_label("Курс, топ", exact=True)
-            expect(first.locator(".teacher-document-form").get_by_role("textbox")).to_have_count(2)
+            topic = first.get_by_label("Сабақтың тақырыбы", exact=True)
+            expect(first.locator(".teacher-document-form").get_by_role("textbox")).to_have_count(3)
             expect(first.get_by_role("heading", name="Сабақ мазмұны")).to_have_count(0)
             expect(first.get_by_role("table")).to_have_count(0)
             expect(first.get_by_role("button", name="PDF жасау")).to_have_count(0)
@@ -296,6 +297,7 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             first.get_by_role("button", name="Жаңа жоспар", exact=True).click()
             expect(course_group).to_have_value("")
             expect(date_field).to_have_value("")
+            expect(topic).to_have_value("")
             templates = first.get_by_role("complementary", name="Сабақ жоспарының үлгілері")
             expect(templates.get_by_role("listitem")).to_have_count(5)
             first.locator(".saved-lesson-drafts summary").click()
@@ -306,13 +308,16 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             first.get_by_role("button", name="Сақтау", exact=True).click()
             expect(first.get_by_text("Дұрыс күнді КК.АА.ЖЖЖЖ пішімінде енгізіңіз.")).to_be_visible()
             date_field.fill("26.11.2026")
+            topic.fill("Жаңартылған сабақ тақырыбы")
             first.get_by_role("button", name="Сақтау", exact=True).click()
             expect(first.get_by_text("Сабақ жоспары сақталды.")).to_be_visible()
             snapshot = next(row for row in first.request.get(origin + DRAFTS).json() if row["id"] == legacy_draft.json()["id"])
             assert snapshot["fields"]["date"] == "2026-11-26" and snapshot["stages"][0]["planned"] == "Құралдарды дайындау"
+            assert snapshot["fields"]["topic"] == "Жаңартылған сабақ тақырыбы"
             first.reload()
             expect(date_field).to_have_value("26.11.2026")
             expect(course_group).to_have_value("2-курс, Т-21")
+            expect(topic).to_have_value("Жаңартылған сабақ тақырыбы")
             listing = first.locator(".teacher-pdf-list")
             expect(listing.get_by_text(lesson_title, exact=True)).to_be_visible()
             assert listing.bounding_box()["x"] > first.locator(".teacher-document-form").bounding_box()["x"]
@@ -330,7 +335,10 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
                 upload_form.get_by_role("button", name="Сақтау", exact=True).click()
             assert submission.value.status == 201
             expect(first.get_by_text("Сабақ жоспары сақталды және әкімшіге көрінеді.")).to_be_visible()
-            expect(first.get_by_text("uploaded-lesson.pdf", exact=True)).to_be_visible()
+            history_panel = first.locator("section").filter(
+                has=first.get_by_role("heading", name="Қарауға жіберілген жұмыстар"))
+            expect(history_panel.get_by_text("Жаңартылған сабақ тақырыбы", exact=True)).to_be_visible()
+            expect(history_panel.get_by_role("button", name="uploaded-lesson.pdf файлын жүктеп алу")).to_be_visible()
             assert len(first.request.get(origin + DRAFTS).json()) == draft_count
             expect(first.get_by_label("Сабақ жоспарының файлы", exact=False)).to_have_value("")
             expect(date_field).to_have_value("26.11.2026")
@@ -350,7 +358,7 @@ def test_lesson_upload_and_existing_pdf_browser_after_restart(settings, database
             mobile.goto(origin + "/dashboard?section=lesson")
             listing = mobile.locator(".teacher-pdf-list")
             expect(listing.get_by_text(lesson_title)).to_be_visible()
-            expect(mobile.locator(".teacher-document-form").get_by_role("textbox")).to_have_count(2)
+            expect(mobile.locator(".teacher-document-form").get_by_role("textbox")).to_have_count(3)
             assert listing.bounding_box()["y"] > mobile.locator(".teacher-document-form").bounding_box()["y"]
             assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
             expect(mobile.locator("html")).to_have_css("color-scheme", "light")

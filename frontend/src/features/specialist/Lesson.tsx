@@ -45,7 +45,7 @@ export function LessonPage() {
     }
   }, [planParameter, plans.data])
 
-  function change(key: 'date' | 'courseGroup', value: string) {
+  function change(key: 'date' | 'courseGroup' | 'topic', value: string) {
     setDraft(previous => ({ ...previous, fields: { ...previous.fields, [key]: value } }))
     setDirty(true)
   }
@@ -71,7 +71,7 @@ export function LessonPage() {
     if ((file || !existingTopic) && (!date || !courseGroup)) { action.setProblem('lessonCoverRequired'); return }
     if (input && file) {
       if (!file.size) { action.setProblem('required'); return }
-      const saved = await action.act(() => reviewService.submitLesson(date, courseGroup, file), 'lessonFileSaved')
+      const saved = await action.act(() => reviewService.submitLesson(date, courseGroup, existingTopic, file), 'lessonFileSaved')
       if (saved) {
         input.value = ''
         setDirty(false)
@@ -108,6 +108,8 @@ export function LessonPage() {
               <LessonDateField value={draft.fields.date} onChange={value => change('date', value)} />
               <label>{t('lessonCourseGroup')}<input maxLength={322} required
                 value={draft.fields.courseGroup} onChange={event => change('courseGroup', event.target.value)} /></label>
+              <label className="wide-field">{t('lessonTopic')}<input value={draft.fields.topic} maxLength={160}
+                onChange={event => change('topic', event.target.value)} /></label>
             </div>
             <section className="lesson-upload-section" aria-labelledby="lesson-upload-heading">
               <div className="lesson-upload-heading">

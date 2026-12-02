@@ -179,6 +179,13 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
                                              multipart=lesson_file)
             assert lesson.status == 201, lesson.text()
             lesson_path = f'{reviews_url}/{lesson.json()["id"]}'
+            lesson_topic = "Патч-панельді жалғау"
+            renamed = specialist.request.post(origin + "/api/specialist/submissions/lessons", headers=specialist_headers,
+                                              multipart={**lesson_file, "topic": lesson_topic})
+            assert renamed.status == 201 and renamed.json() == lesson.json()
+            queue = admin.request.get(reviews_url, params={"owner": user["id"], "kind": "lesson"}).json()
+            assert queue["total"] == 1 and queue["items"][0]["title"] == lesson_topic
+            assert queue["items"][0]["fileName"] == "lesson.pdf"
             development_review = specialist.request.post(
                 origin + f'/api/specialist/development/{development.json()["id"]}/submit', headers=specialist_headers)
             assert development_review.status == 201, development_review.text()

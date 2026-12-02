@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Request, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import case, func, literal, or_, select, union_all
 
 from app.models import (
@@ -35,6 +35,10 @@ class LessonCover(BaseModel):
     courseGroup: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=322)]
 
 
+class LessonUpload(LessonCover):
+    topic: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] = Field(default="", exclude=True)
+
+
 class ReviewInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["approved", "rejected"]
@@ -53,7 +57,8 @@ def lesson_filename(title):
     return re.sub(r"[\\/\x00-\x1f]", "-", title).strip()[:150] + ".pdf"
 
 
-def register_lesson_file(db, owner_id, cover, name, mime, content, *, title=None, imported_at=None, action=None):
+def register_lesson_file(db, owner_id, cover, name, mime, content, *, title=None, imported_at=None, action=None,
+                         update_pending_title=False):
     statement = cover.model_dump_json()
     if action is None:
         fingerprint = hashlib.sha256(statement.encode() + b"\0" + content).hexdigest()[:40]
@@ -63,6 +68,8 @@ def register_lesson_file(db, owner_id, cover, name, mime, content, *, title=None
         AuditLog.subject_type == LESSON, AuditLog.action == action, Application.user_id == owner_id,
     ).order_by(Application.id.desc()).limit(1).with_for_update())
     if previous is not None and (imported_at is not None or previous.status != "rejected"):
+        if update_pending_title and title and previous.status == "submitted":
+            previous.title = title
         return previous.id, False
     item = open_record(db, owner_id, LESSON, title or name, statement, action=action)
     if imported_at is not None:
@@ -151,12 +158,15 @@ def mount_work_review(router, Db, Specialist, Admin):
     async def submit_lesson(request: Request, db: Db, owner: Specialist):
         check_csrf(request, session_only=True)
         try:
-            async with request.form(max_files=1, max_fields=2) as form:
-                cover = LessonCover.model_validate({"date": form.get("date"), "courseGroup": form.get("courseGroup")})
+            async with request.form(max_files=1, max_fields=3) as form:
+                cover = LessonUpload.model_validate({
+                    "date": form.get("date"), "courseGroup": form.get("courseGroup"), "topic": form.get("topic", ""),
+                })
                 name, mime, content = await read_file(form.get("file"), PDF_WORD)
         except ValueError as error:
             raise PortalError(422, "VALIDATION_FAILED") from error
-        identifier, _ = register_lesson_file(db, owner.id, cover, name, mime, content)
+        identifier, _ = register_lesson_file(db, owner.id, cover, name, mime, content,
+                                             title=cover.topic, update_pending_title=True)
         db.commit()
         return {"id": identifier}
 
