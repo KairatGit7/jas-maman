@@ -219,6 +219,16 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .status-action > button { justify-self: start; }
 .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .history-title { margin-bottom: 8px; }
+.admin-work { display: grid; gap: 8px; }
+.admin-work-list { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.admin-work-list > li { padding-block: 10px; border-bottom: 1px solid var(--line); }
+.admin-work-list summary { cursor: pointer; font-weight: 600; }
+.admin-work-list time { color: var(--muted); font-size: 13px; font-weight: 400; }
+.work-values { display: grid; gap: 8px; margin-block: 10px; }
+.work-values dt { color: var(--muted); font-size: 13px; }
+.work-text { white-space: pre-wrap; }
+.work-file { margin-top: 8px; }
+.work-file .button { max-width: 100%; white-space: normal; text-align: start; }
 .history-list li { display: flex; align-items: center; gap: 8px; justify-content: space-between; border-bottom: 1px solid var(--line); min-height: 56px; }
 .history-list strong, .history-list time { display: block; }
 .request-message { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: 14px; }
@@ -317,6 +327,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .quick-link-arrow { color: var(--card-ink); }
 .quick-links strong, .quick-links strong + span { grid-column: 1 / -1; }
 .quick-links strong + span { font-size: 14px; color: #42536a; }
+.quick-links.auth-resource { grid-template-columns: minmax(0, 1fr); }
 .admin-shortcuts { margin-bottom: 24px; }
 .admin-shortcuts .quick-links { margin-top: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .admin-shortcuts .quick-links a { min-height: 88px; }

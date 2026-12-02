@@ -15,6 +15,12 @@ const missing = (): never => { throw new ApiError(404, 'NOT_FOUND') }
 
 export function addedRequests() { return read<WorkspaceRequest[]>('requests', []) }
 
+export function workspaceProfile(user: SessionUser) {
+  return read<ProfileFields & { hasPhoto?: boolean }>(`${user.id}:profile`, {
+    fullName: user.fullName, phone: '', city: '',
+  })
+}
+
 function blobs(key: string, action: 'get' | 'put' | 'delete', value?: Blob): Promise<Blob | undefined> {
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open('jas-maman-demo-files', 1)
@@ -41,9 +47,7 @@ export async function workspaceMock(request: ApiRequest, user: SessionUser & { e
 
   if (resource === 'documents' && method === 'GET') return []
   if (resource === 'profile') {
-    const fields = read<ProfileFields & { hasPhoto?: boolean }>(key('profile'), {
-      fullName: user.fullName, phone: '', city: '',
-    })
+    const fields = workspaceProfile(user)
     const result = (): WorkspaceProfile => ({
       ...fields, email: user.email, username: user.username, hasPhoto: !!fields.hasPhoto,
     })

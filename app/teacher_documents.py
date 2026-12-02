@@ -123,6 +123,23 @@ def draft_metadata(row: TeacherLessonDraft) -> dict:
     return {**row.snapshot, "id": row.id, "updatedAt": timestamp(row.updated_at)}
 
 
+def pdf_download(row: TeacherPdf, request: Request) -> Response:
+    try:
+        content = row.content
+        if content is None:
+            storage = request.app.state.settings.upload_dir.resolve()
+            content = read_teacher_pdf(storage, row.storage_key, row.size_bytes)
+        elif len(content) != row.size_bytes or not content.startswith(b"%PDF-"):
+            raise ValueError("Invalid stored PDF")
+    except (FileNotFoundError, ValueError):
+        raise PortalError(404, "NOT_FOUND") from None
+    except OSError:
+        logger.exception("Teacher PDF read failed")
+        raise PortalError(500, "INTERNAL_ERROR") from None
+    return Response(content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{row.id}.pdf"'})
+
+
 def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
     Db = Annotated[Session, Depends(get_db)]
 
@@ -210,22 +227,6 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
         db.commit()
         return pdf_metadata(row)
 
-    def download_pdf(identifier: UUID, request: Request, db: Session, owner: User, kind: str) -> Response:
-        row = find_pdf(db, owner, identifier, kind)
-        try:
-            content = row.content
-            if content is None:
-                content = read_teacher_pdf(storage(request), row.storage_key, row.size_bytes)
-            elif len(content) != row.size_bytes or not content.startswith(b"%PDF-"):
-                raise ValueError("Invalid stored PDF")
-        except (FileNotFoundError, ValueError):
-            raise PortalError(404, "NOT_FOUND") from None
-        except OSError:
-            logger.exception("Teacher PDF read failed")
-            raise PortalError(500, "INTERNAL_ERROR") from None
-        return Response(content, media_type="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="{row.id}.pdf"'})
-
     def delete_pdf(identifier: UUID, request: Request, db: Session, owner: User, kind: str) -> None:
         check_csrf(request, session_only=True)
         row = find_pdf(db, owner, identifier, kind, lock=True)
@@ -249,7 +250,7 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
 
     @router.get("/specialist/lesson-pdfs/{identifier}/download")
     def get_lesson(identifier: UUID, request: Request, db: Db, owner: Teacher):
-        return download_pdf(identifier, request, db, owner, "lesson")
+        return pdf_download(find_pdf(db, owner, identifier, "lesson"), request)
 
     @router.delete("/specialist/lesson-pdfs/{identifier}", status_code=204)
     def remove_lesson(identifier: UUID, request: Request, db: Db, owner: Teacher):
@@ -265,7 +266,7 @@ def register_teacher_documents(router: APIRouter, get_db, signed_in) -> None:
 
     @router.get("/specialist/lesson-start-pdfs/{identifier}/download")
     def get_start(identifier: UUID, request: Request, db: Db, owner: Teacher):
-        return download_pdf(identifier, request, db, owner, "start")
+        return pdf_download(find_pdf(db, owner, identifier, "start"), request)
 
     @router.delete("/specialist/lesson-start-pdfs/{identifier}", status_code=204)
     def remove_start(identifier: UUID, request: Request, db: Db, owner: Teacher):

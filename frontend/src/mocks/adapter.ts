@@ -2,7 +2,7 @@ import type { ApiRequest } from '../api/client'
 import { ApiError } from '../api/errors'
 import { cleanRegistration, registrationErrors } from '../features/auth/validation'
 import type { LoginInput, Page, RegisterInput, RequestRecord, SessionUser, SpecialistDetail } from '../types/api'
-import { addedRequests, workspaceMock } from './workspace'
+import { addedRequests, workspaceMock, workspaceProfile } from './workspace'
 
 type DemoUser = SessionUser & {
   displayName: string
@@ -164,8 +164,9 @@ export async function mockRequest(request: ApiRequest) {
   const windowRequests = all.filter(item => dates.includes(day(item.createdAt)))
   const detail = (user: DemoUser): SpecialistDetail => {
     const history = all.filter(item => item.userId === user.id)
-    const { id, username, displayName, fullName, email, status, registeredAt } = user
-    return { id, username, displayName, fullName, email, status, registeredAt,
+    const { id, username, displayName, fullName, email, status, registeredAt, role } = user
+    const { phone, city } = workspaceProfile(user)
+    return { id, username, displayName, fullName, email, status, registeredAt, role, phone, city,
       requestCount: history.length, lastActiveAt: history[0]?.createdAt ?? null,
       todayRequestCount: history.filter(item => day(item.createdAt) === today).length }
   }
@@ -194,17 +195,28 @@ export async function mockRequest(request: ApiRequest) {
   }
   if (path === '/api/admin/users') {
     const search = String(query?.q ?? '').trim().toLowerCase()
-    const matches = specialists.map(detail).filter(user => [user.fullName, user.username].some(value => value.toLowerCase().includes(search)))
+    const matches = users.map(detail).filter(user => [user.fullName, user.username, user.email].some(value => value.toLowerCase().includes(search)))
     matches.sort((a, b) => query?.sort === 'name' ? a.displayName.localeCompare(b.displayName, 'kk') :
       query?.sort === 'activity' ? b.requestCount - a.requestCount : b.registeredAt.localeCompare(a.registeredAt))
     return paginate(matches.map(({ id, fullName, displayName, username, status, requestCount, registeredAt }) =>
       ({ id, fullName, displayName, username, status, requestCount, registeredAt })), query)
   }
-  const [, , , , id, action] = path.split('/')
-  const user = specialists.find(item => item.id === decodeURIComponent(id ?? ''))
+  const [, , , , id, action, category, workId, download] = path.split('/')
+  const user = users.find(item => item.id === decodeURIComponent(id ?? ''))
   if (!user) throw new ApiError(404, 'NOT_FOUND')
   if (action === 'requests') return paginate(all.filter(item => item.userId === user.id), query)
+  if (action === 'work') {
+    if (user.role === 'specialist' && download === 'download' && category === 'development' && workId)
+      return workspaceMock({ path: `/api/specialist/development/${workId}/file` }, user, () => {}, all, () => {})
+    if (download) throw new ApiError(404, 'NOT_FOUND')
+    const kind = query?.kind
+    const rows = user.role === 'specialist' && (kind === 'plans' || kind === 'development')
+      ? await workspaceMock({ path: `/api/specialist/${kind}` }, user, () => {}, all, () => {})
+      : []
+    return paginate<unknown>(Array.isArray(rows) ? rows : [], query)
+  }
   if (action === 'status' && method === 'PATCH') {
+    if (user.role !== 'specialist') throw new ApiError(404, 'NOT_FOUND')
     const { status } = body as Pick<DemoUser, 'status'>
     if (status !== 'active' && status !== 'blocked') throw new ApiError(422, 'VALIDATION_FAILED')
     user.status = status

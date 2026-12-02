@@ -80,6 +80,6 @@ export function Directory({ fullPage = false }: { fullPage?: boolean }) {
         <p className="empty">{t('noUsers')}</p>)}
     </div>
     {data && <Pagination page={page} total={data.total} limit={data.limit} change={value => { setPatch(undefined); setPage(value) }} />}
-    {id && <UserDetail id={id} close={() => setId(undefined)} changed={setPatch} />}
+    {id && <UserDetail key={id} id={id} close={() => setId(undefined)} changed={setPatch} />}
   </Container>
 }

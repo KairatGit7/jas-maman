@@ -24,9 +24,22 @@ export interface Specialist {
 }
 export interface SpecialistDetail extends Specialist {
   email: string
+  role: Role
+  phone: string | null
+  city: string | null
   lastActiveAt: string | null
   todayRequestCount: number
 }
+
+export interface SubmittedWork {
+  id: number
+  title: string
+  statement: string
+  status: 'submitted' | 'approved' | 'rejected'
+  createdAt: string
+  decisionNote: string | null
+}
+export interface SubmittedFile { id: number; original_name: string }
 export interface RequestRecord {
   id: string
   userId: string

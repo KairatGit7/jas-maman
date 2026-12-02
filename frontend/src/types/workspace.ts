@@ -52,7 +52,7 @@ export interface LessonTemplate { id: string; name: string }
 
 export interface TeacherPdf {
   id: string
-  kind: 'lesson'
+  kind: 'lesson' | 'start'
   title: string
   sizeBytes: number
   createdAt: string

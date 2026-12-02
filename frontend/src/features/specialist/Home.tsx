@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen, Bot, ClipboardList, FileText, FolderOpen, LifeBuoy, Plus, UserRound } from 'lucide-react'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
+import { TalapLink } from '../../components/TalapLink'
 import { useResource } from '../../hooks/useResource'
 import { useText } from '../../i18n/preferences'
 import { workspaceService } from '../../services/workspace'
@@ -49,7 +50,7 @@ export function WorkspaceHome() {
           <ArrowRight className="quick-link-arrow" aria-hidden="true" />
           <strong>{t(item.label)}</strong>
           <span>{t(item.detail)}</span>
-        </Link>)}</div>
+        </Link>)}<TalapLink /></div>
     </section>
     <div className="workspace-columns home-columns">
       <div className="workspace-stack">

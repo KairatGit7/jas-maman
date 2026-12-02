@@ -41,6 +41,7 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
         "DB_NAME": settings.db_name, "DB_USER": settings.db_user, "COOKIE_SECURE": "false",
         "DB_PASSWORD": settings.db_password.get_secret_value(), "APP_ORIGIN": origin,
         "UPLOAD_DIR": str(tmp_path / "private_uploads"),
+        "UPLOAD_STORAGE": "database",
     }
 
     def stop(process):
@@ -100,6 +101,8 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             specialist_csrf = login(specialist, username, password)
             specialist.wait_for_url(origin + "/dashboard")
             expect(specialist.get_by_role("heading", level=1)).to_contain_text(fullname.split()[0])
+            talap = 'https://talap.edu.kz/reestr-obrazovatelnyh-programm-tehnicheskogo-i-professionalnogo-poslesrednego-obrazovaniya/'
+            expect(specialist.locator(f'a[href="{talap}"]')).to_be_visible()
             assert not any("adapter-" in url for url in requests)
             assert not specialist.evaluate("sessionStorage.length")
             assert specialist.request.get(origin + "/api/admin/users").status == 403
@@ -128,6 +131,43 @@ def test_packaged_site_uses_mysql(settings, database, tmp_path):
             assert [item["id"] for item in listing["items"]] == [user["id"]]
             assert "email" not in listing["items"][0] and listing["items"][0]["requestCount"] == 1
             detail = origin + f'/api/admin/users/{user["id"]}'
+            assert admin.request.get(origin + f"/api/admin/users?q={admin_name}").json()["total"] == 1
+            work_url = detail + "/work"
+            specialist_headers = {"Origin": origin, "X-CSRF-Token": specialist_csrf}
+            topic = "Патч-панель сынағы"
+            draft = specialist.request.post(origin + "/api/specialist/plans", headers=specialist_headers,
+                                            data={"fields": {"topic": topic, "goals": "Монтажды орындау"}, "stages": []})
+            assert draft.status == 201
+            uploaded = b"%PDF-1.7\n% portal fixture"
+            development = specialist.request.post(origin + "/api/specialist/development", headers=specialist_headers,
+                                                  multipart={
+                                                      "record": '{"kind":"publications","title":"Портфолио сынағы"}',
+                                                      "file": {"name": "portfolio.pdf", "mimeType": "application/pdf", "buffer": uploaded},
+                                                  })
+            assert development.status == 201, development.text()
+            download_url = work_url + f'/development/{development.json()["id"]}/download'
+            assert specialist.request.get(work_url).status == 403
+            assert specialist.request.get(download_url).status == 403
+            assert admin.request.get(work_url + "?kind=development").json()["total"] == 1
+            assert admin.request.get(download_url).body() == uploaded
+            pdf = specialist.request.post(origin + "/api/specialist/lesson-start-pdfs", headers=specialist_headers,
+                                          data={"fields": {"topic": topic, "date": "2026-12-02", "group": "Т-1"}, "language": "kk"})
+            assert pdf.status == 201, pdf.text()
+            pdf_id = pdf.json()["id"]
+            assert admin.request.get(work_url + "?kind=pdfs").json()["items"][0]["id"] == pdf_id
+            assert admin.request.get(work_url + f"/pdfs/{pdf_id}/download").body().startswith(b"%PDF-")
+            admin.goto(origin + "/admin/users")
+            admin.get_by_role("searchbox").fill(email)
+            admin.get_by_role("button", name=re.compile(username)).click()
+            profile = admin.get_by_role("dialog")
+            expect(profile.get_by_text(email, exact=True)).to_be_visible()
+            profile.locator("summary").filter(has_text=topic).click()
+            expect(profile.get_by_text("Монтажды орындау", exact=True)).to_be_visible()
+            profile.get_by_label("Жұмыс санаты").select_option("development")
+            profile.locator("summary").filter(has_text="Портфолио сынағы").click()
+            with admin.expect_download() as file:
+                profile.get_by_role("button", name="portfolio.pdf файлын жүктеп алу").click()
+            assert Path(file.value.path()).read_bytes() == uploaded
             history = admin.request.get(detail + "/requests").json()
             assert history["total"] == 1 and history["items"][0]["kind"] == "planning"
             assert admin.request.get(origin + "/api/admin/requests").json()["total"] >= 1

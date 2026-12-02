@@ -177,8 +177,10 @@ def page_data(items, total, page, limit):
     return {"items": items, "total": total, "page": page, "limit": limit}
 
 
-def get_specialist(db, identifier, lock=False):
-    query = select(User).where(User.public_id == str(identifier), User.role == "applicant")
+def get_portal_user(db, identifier, *, specialist_only=False, lock=False):
+    query = select(User).where(User.public_id == str(identifier))
+    if specialist_only:
+        query = query.where(User.role == "applicant")
     if lock:
         query = query.with_for_update()
     user = db.scalar(query)
@@ -197,6 +199,8 @@ def specialist_detail(db, user):
     return {
         **specialist_payload(user, user.profile.full_name, total), "email": user.email,
         "lastActiveAt": timestamp(user.last_active_at), "todayRequestCount": daily,
+        "role": "admin" if user.role == "admin" else "specialist",
+        "phone": user.profile.phone, "city": user.profile.city,
     }
 
 
@@ -407,10 +411,11 @@ def make_portal_router(get_db):
                           .where(ServiceRequest.user_id == User.id).correlate(User).scalar_subquery())
         joined = select(User, UserProfile.full_name, total_requests.label("request_count")).join(UserProfile)
         counter = select(func.count()).select_from(User).join(UserProfile)
-        filters = [User.role == "applicant"]
+        filters = []
         if q.strip():
             filters.append(or_(UserProfile.full_name.contains(q.strip(), autoescape=True),
-                               User.username.contains(q.strip(), autoescape=True)))
+                               User.username.contains(q.strip(), autoescape=True),
+                               User.email.contains(q.strip(), autoescape=True)))
         order = {"recent": User.created_at.desc(), "name": UserProfile.full_name,
                  "activity": total_requests.desc()}
         rows = db.execute(joined.where(*filters).order_by(order[sort], User.id.desc())
@@ -419,12 +424,12 @@ def make_portal_router(get_db):
 
     @router.get("/admin/users/{identifier}")
     def specialist(identifier: UUID, db: Db, _admin: Admin):
-        return specialist_detail(db, get_specialist(db, identifier))
+        return specialist_detail(db, get_portal_user(db, identifier))
 
     @router.patch("/admin/users/{identifier}/status")
     def change_status(identifier: UUID, data: ChangeStatus, request: Request, db: Db, actor: Admin):
         check_csrf(request, session_only=True)
-        user = get_specialist(db, identifier, lock=True)
+        user = get_portal_user(db, identifier, specialist_only=True, lock=True)
         if user.status != data.status:
             user.status = data.status
             if data.status == "blocked":
@@ -490,7 +495,7 @@ def make_portal_router(get_db):
 
     @router.get("/admin/users/{identifier}/requests")
     def history(identifier: UUID, db: Db, _admin: Admin, page: Page = 1, limit: Limit = 20):
-        return list_service_requests(db, page, limit, get_specialist(db, identifier))
+        return list_service_requests(db, page, limit, get_portal_user(db, identifier))
 
     @router.post("/service-requests", status_code=201)
     def service_request(data: NewServiceRequest, request: Request, db: Db, user: Member):
@@ -510,6 +515,8 @@ def make_portal_router(get_db):
         return row
 
     from app.teacher_documents import register_teacher_documents
+    from app.admin_work import mount_admin_work
 
     register_teacher_documents(router, get_db, signed_in)
+    mount_admin_work(router, Db, Admin)
     return router

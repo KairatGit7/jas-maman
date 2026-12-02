@@ -10,6 +10,7 @@ import type { Page, SpecialistDetail } from '../../types/api'
 import type { WorkspaceRequest } from '../../types/workspace'
 import { ActionFeedback, useWorkspaceAction } from '../specialist/shared'
 import { Avatar, Pagination, UserStatus } from './Directory'
+import { UserWork } from './UserWork'
 
 export function RequestList({ load }: { load: (page: number, signal: AbortSignal) => Promise<Page<WorkspaceRequest>> }) {
   const { t, date } = useText()
@@ -99,13 +100,16 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
       <div className="profile-title"><Avatar name={user.displayName} /><div><h3>{user.fullName}</h3><p>@{user.username}</p></div></div>
       <dl className="profile-grid">
         <div><dt>{t('email')}</dt><dd>{user.email}</dd></div>
+        <div><dt>{t('accountRole')}</dt><dd>{t(user.role)}</dd></div>
+        <div><dt>{t('phone')}</dt><dd>{user.phone || t('noDate')}</dd></div>
+        <div><dt>{t('city')}</dt><dd>{user.city || t('noDate')}</dd></div>
         <div><dt>{t('status')}</dt><dd><UserStatus status={user.status} /></dd></div>
         <div><dt>{t('registeredAt')}</dt><dd>{date(user.registeredAt, true)}</dd></div>
         <div><dt>{t('lastActive')}</dt><dd>{user.lastActiveAt ? date(user.lastActiveAt, true) : t('noDate')}</dd></div>
         <div><dt>{t('totalRequests')}</dt><dd>{number(user.requestCount)}</dd></div>
         <div><dt>{t('todayRequests')}</dt><dd>{number(user.todayRequestCount)}</dd></div>
       </dl>
-      <div className="status-action">
+      {user.role === 'specialist' && <div className="status-action">
         {updated && !confirm && <Notice tone="success">{t('updated')}</Notice>}
         {error && <Notice>{t(error)}</Notice>}
         {confirm ? <div className="stack-sm">
@@ -119,7 +123,8 @@ export function UserDetail({ id, close, changed }: { id: string; close: () => vo
         </div> : <button type="button" className={`button secondary ${blocking ? 'danger-outline' : ''}`} onClick={() => setConfirm(true)}>
           {blocking ? <ShieldBan /> : <ShieldCheck />}{t(blocking ? 'block' : 'unblock')}
         </button>}
-      </div>
+      </div>}
+      <UserWork id={id} />
       <section><h3 className="history-title">{t('history')}</h3><RequestList load={history} /></section>
     </>}
   </Dialog>

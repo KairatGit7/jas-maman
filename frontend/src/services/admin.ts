@@ -1,7 +1,14 @@
 import { api } from '../api/client'
-import type { AccountStatus, Page, Period, RequestRecord, Sort, Specialist, SpecialistDetail, Statistics, TopUser } from '../types/api'
+import type { AccountStatus, Page, Period, RequestRecord, Sort, Specialist, SpecialistDetail, Statistics, SubmittedFile, SubmittedWork, TopUser } from '../types/api'
+import type { DevelopmentRecord, LessonPlan, TeacherPdf } from '../types/workspace'
 
 const userPath = (id: string) => `/api/admin/users/${encodeURIComponent(id)}` as const
+export interface WorkItems {
+  plans: LessonPlan
+  pdfs: TeacherPdf
+  development: DevelopmentRecord
+  applications: SubmittedWork
+}
 export const adminService = {
   users: (q: string, sort: Sort, page: number, signal?: AbortSignal) =>
     api<Page<Specialist>>({ path: '/api/admin/users', query: { q, sort, page, limit: 20 }, signal }),
@@ -19,4 +26,11 @@ export const adminService = {
     api<RequestRecord>({ path: `/api/admin/requests/${encodeURIComponent(id)}/reply`, method: 'PUT', body: { message } }),
   history: (id: string, page: number, signal?: AbortSignal) =>
     api<Page<RequestRecord>>({ path: `${userPath(id)}/requests`, query: { page, limit: 10 }, signal }),
+  work: <K extends keyof WorkItems>(id: string, kind: K, page: number, signal: AbortSignal) =>
+    api<Page<WorkItems[K]>>({ path: `${userPath(id)}/work`, query: { kind, page, limit: 10 }, signal }),
+  workFile: (id: string, kind: 'pdfs' | 'development', item: string) =>
+    api<Blob>({ path: `${userPath(id)}/work/${kind}/${encodeURIComponent(item)}/download`, response: 'blob' }),
+  submittedFiles: (id: number, signal: AbortSignal) =>
+    api<SubmittedFile[]>({ path: `/api/applications/${id}/documents`, signal }),
+  submittedFile: (id: number) => api<Blob>({ path: `/api/documents/${id}/download`, response: 'blob' }),
 }

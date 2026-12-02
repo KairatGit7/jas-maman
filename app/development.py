@@ -34,6 +34,17 @@ def metadata(row):
     return {**row.record, "id": row.id, "updatedAt": timestamp(row.updated_at), "attachment": row.attachment}
 
 
+def attachment_download(row: DevelopmentEntry) -> Response:
+    if not row.attachment or row.content is None:
+        raise PortalError(404, "NOT_FOUND")
+    name = quote(row.attachment["name"], safe="")
+    return Response(row.content, media_type=row.attachment["mime"], headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{name}",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
 def mount_development(router, Db, Specialist):
     path = "/specialist/development"
 
@@ -108,12 +119,4 @@ def mount_development(router, Db, Specialist):
 
     @router.get(path + "/{identifier}/file")
     def download_attachment(identifier: UUID, db: Db, owner: Specialist):
-        row = find(db, owner, identifier)
-        if not row.attachment or row.content is None:
-            raise PortalError(404, "NOT_FOUND")
-        name = quote(row.attachment["name"], safe="")
-        return Response(row.content, media_type=row.attachment["mime"], headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{name}",
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        })
+        return attachment_download(find(db, owner, identifier))
