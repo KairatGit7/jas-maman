@@ -1,8 +1,13 @@
 """Text answers from the Gemini Developer API."""
 
 import json
-from urllib.error import HTTPError
+import logging
+from time import sleep
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
+RETRYABLE_STATUS = {408, 500, 502, 503, 504}
 
 
 class GeminiError(Exception):
@@ -27,15 +32,29 @@ def answer_question(key: str, model: str, question: str, language: str) -> str:
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST",
     )
-    try:
-        with urlopen(request, timeout=20) as response:
-            payload = json.load(response)
-    except HTTPError as error:
-        status = error.code
-        error.close()
-        raise GeminiError("RATE_LIMITED" if status == 429 else "AI_UNAVAILABLE") from None
-    except (OSError, ValueError):
-        raise GeminiError("AI_UNAVAILABLE") from None
+    for attempt in range(2):
+        try:
+            with urlopen(request, timeout=16) as response:
+                payload = json.load(response)
+            break
+        except HTTPError as error:
+            status = error.code
+            error.close()
+            if status == 429:
+                raise GeminiError("RATE_LIMITED") from None
+            code = "AI_TIMEOUT" if status in {408, 504} else "AI_UNAVAILABLE"
+            logger.warning("Gemini returned HTTP %d", status)
+            if status not in RETRYABLE_STATUS or attempt:
+                raise GeminiError(code) from None
+        except (TimeoutError, URLError, ConnectionError) as error:
+            reason = error.reason if isinstance(error, URLError) else error
+            code = "AI_TIMEOUT" if isinstance(reason, TimeoutError) else "AI_UNAVAILABLE"
+            logger.warning("Gemini request failed: %s", code)
+            if attempt:
+                raise GeminiError(code) from None
+        except (OSError, ValueError):
+            raise GeminiError("AI_UNAVAILABLE") from None
+        sleep(0.5)
 
     candidates = payload.get("candidates") or []
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []

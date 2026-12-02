@@ -327,7 +327,7 @@ def make_portal_router(get_db):
         try:
             answer = answer_question(key, settings.gemini_model, data.question, data.language)
         except GeminiError as error:
-            status = {"RATE_LIMITED": 429, "AI_NO_ANSWER": 422}.get(error.code, 502)
+            status = {"RATE_LIMITED": 429, "AI_NO_ANSWER": 422, "AI_TIMEOUT": 504}.get(error.code, 502)
             raise PortalError(status, error.code) from None
         record_activity(db, user.id, "assistant")
         db.commit()

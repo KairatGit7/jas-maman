@@ -10,6 +10,7 @@ const errorMessages: Record<string, Message> = {
   AI_NOT_CONFIGURED: 'assistantOffline',
   AI_NO_ANSWER: 'assistantNoAnswer',
   RATE_LIMITED: 'assistantRateLimited',
+  AI_TIMEOUT: 'assistantTimeout',
 }
 
 export function AssistantForm() {
@@ -32,7 +33,7 @@ export function AssistantForm() {
     try {
       const result = await api<{ answer: string }>({
         path: '/api/specialist/assistant/replies', method: 'POST', body: { question: text, language: lang },
-        signal: request.signal, timeoutMs: 25000,
+        signal: request.signal, timeoutMs: 40000,
       })
       if (!request.signal.aborted) setAnswer(result.answer)
     } catch (error) {
